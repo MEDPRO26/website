@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { X_ROBOTS_NOINDEX, allowIndexing } from "./lib/indexing";
+import { BLOG_LINK_REDIRECTS } from "./lib/blog-link-redirects";
 
 const noIndexHeaders = [{ key: "X-Robots-Tag", value: X_ROBOTS_NOINDEX }];
 
@@ -10,6 +11,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      ...BLOG_LINK_REDIRECTS.map((redirect) => ({ ...redirect, permanent: true })),
       {
         source: "/location-vente-materiel-medical-agadir",
         destination: "/agadir",

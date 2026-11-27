@@ -4,6 +4,10 @@ import { api } from "@/convex/_generated/api";
 import { resolveCategorySlug, blogPostPath } from "@/lib/blog-categories";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/hosts";
 import {
+  normalizeBlogHtmlLinks,
+  normalizeBlogMarkdownLinks,
+} from "@/lib/blog-link-redirects";
+import {
   estimateReadTime,
   extractFaqsFromHtml,
   markdownToHtml,
@@ -57,13 +61,13 @@ export async function POST(request: Request) {
   const title = body.title?.trim() ?? "";
   const slugRaw = body.slug?.trim() || title;
   const slug = normalizeSlug(slugRaw);
-  const markdown = body.markdown?.trim() ?? "";
+  const markdown = normalizeBlogMarkdownLinks(body.markdown?.trim() ?? "");
 
   if (!title || !slug || !markdown) {
     return jsonError(400, "title, slug and markdown are required");
   }
 
-  const rawHtml = markdownToHtml(markdown, title);
+  const rawHtml = normalizeBlogHtmlLinks(markdownToHtml(markdown, title));
   const faqsFromBody = extractFaqsFromHtml(rawHtml);
   const faqs = (body.faqs ?? [])
     .map((faq) => ({
