@@ -51,6 +51,18 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
               day: "numeric",
             })}
           </time>
+          {post.modifiedAt > post.publishedAt ? (
+            <span>
+              Mis à jour le{" "}
+              <time dateTime={post.modifiedAt}>
+                {new Date(post.modifiedAt).toLocaleDateString("fr-FR", {
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </time>
+            </span>
+          ) : null}
         </div>
         <h1 className="font-heading mb-4 text-2xl font-bold leading-tight text-primary sm:text-3xl md:text-4xl lg:text-5xl">
           {post.title}
@@ -136,6 +148,37 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
                     </p>
                   </div>
                 );
+              case "image":
+                return (
+                  <figure key={index} className="my-8">
+                    <Image
+                      src={section.src}
+                      alt={section.alt}
+                      width={section.width}
+                      height={section.height}
+                      sizes="(min-width: 1024px) 768px, 100vw"
+                      className="h-auto w-full rounded-2xl"
+                    />
+                    <figcaption className="mt-3 font-body text-sm leading-relaxed text-on-surface-variant">
+                      {section.caption}
+                    </figcaption>
+                  </figure>
+                );
+              case "links":
+                return (
+                  <ul key={index} className="mb-6 space-y-3">
+                    {section.items.map((item) => (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          className="font-body text-primary underline underline-offset-4 hover:text-primary-container"
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                );
               default:
                 return null;
             }
@@ -164,6 +207,23 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
             ))}
           </div>
         </div>
+      ) : null}
+
+      {post.sources && post.sources.length > 0 ? (
+        <aside aria-label="Sources de l’article" className="mt-10 border-t border-outline-variant/30 pt-6">
+          <h2 className="font-heading mb-3 text-lg font-semibold text-primary">
+            Sources et notices
+          </h2>
+          <ul className="space-y-2 font-body text-sm leading-relaxed">
+            {post.sources.map((source) => (
+              <li key={source.href}>
+                <a href={source.href} className="text-primary underline underline-offset-4 hover:text-primary-container">
+                  {source.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </aside>
       ) : null}
     </>
   );

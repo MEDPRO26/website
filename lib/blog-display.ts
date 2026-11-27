@@ -1,4 +1,4 @@
-import { blogPosts, type BlogPost } from "@/lib/blog";
+import type { BlogPost } from "@/lib/blog";
 import {
   categoryLabel,
   resolveCategorySlug,
@@ -28,6 +28,7 @@ export type DisplayBlogPost = {
   html?: string;
   sections?: BlogPost["sections"];
   faqs: { question: string; answer: string }[];
+  sources?: BlogPost["sources"];
   relatedProducts?: string[];
   keywords?: string[];
 };
@@ -60,6 +61,7 @@ export function staticToDisplay(post: BlogPost): DisplayBlogPost {
     alt: post.alt,
     sections: post.sections,
     faqs: post.faqs ?? [],
+    sources: post.sources,
     relatedProducts: post.relatedProducts,
   };
 }
