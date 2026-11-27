@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { BottomNavRoot } from "@/components/bottom-nav-root";
 import ConvexClientProvider from "@/components/convex-client-provider";
@@ -10,18 +10,21 @@ import GlobalSiteJsonLd from "@/components/global-site-json-ld";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import "./globals.css";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
+// Keep builds independent of Google Fonts response formats and availability.
+const plusJakartaSans = localFont({
+  src: "./fonts/plus-jakarta-sans.woff2",
   variable: "--font-heading",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: "400 700",
+  adjustFontFallback: "Arial",
 });
 
-const sourceSerif4 = Source_Serif_4({
-  subsets: ["latin"],
+const sourceSerif4 = localFont({
+  src: "./fonts/source-serif-4.woff2",
   variable: "--font-body",
   display: "swap",
-  weight: ["400", "500", "600"],
+  weight: "400 600",
+  adjustFontFallback: "Times New Roman",
 });
 
 const siteUrl = (
