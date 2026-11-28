@@ -7,6 +7,7 @@ import {
 } from "@/lib/blog-categories";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/hosts";
 import { normalizeBlogHtmlLinks } from "@/lib/blog-link-redirects";
+import { cleanBlogArticleHtml } from "@/lib/blog-editorial";
 
 export type DisplayBlogPost = {
   source: "static" | "convex";
@@ -103,7 +104,7 @@ export function convexToDisplay(article: {
     readTime: article.readTime,
     image: article.featuredImageUrl || "/sos-sante-hero.webp",
     alt: article.featuredImageAlt || article.title,
-    html: normalizeBlogHtmlLinks(article.html),
+    html: cleanBlogArticleHtml(normalizeBlogHtmlLinks(article.html), article.slug),
     faqs: article.faqs,
     keywords: article.metaKeywords
       ? article.metaKeywords.split(",").map((k) => k.trim()).filter(Boolean)

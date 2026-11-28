@@ -4,6 +4,11 @@ import { api } from "@/convex/_generated/api";
 import { resolveCategorySlug, blogPostPath } from "@/lib/blog-categories";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/hosts";
 import {
+  cleanBlogArticleHtml,
+  cleanBlogArticleMarkdown,
+  hasUnpublishableBlogCopy,
+} from "@/lib/blog-editorial";
+import {
   normalizeBlogHtmlLinks,
   normalizeBlogMarkdownLinks,
 } from "@/lib/blog-link-redirects";
@@ -61,13 +66,30 @@ export async function POST(request: Request) {
   const title = body.title?.trim() ?? "";
   const slugRaw = body.slug?.trim() || title;
   const slug = normalizeSlug(slugRaw);
-  const markdown = normalizeBlogMarkdownLinks(body.markdown?.trim() ?? "");
+  const markdown = cleanBlogArticleMarkdown(
+    normalizeBlogMarkdownLinks(body.markdown?.trim() ?? ""),
+    slug
+  );
 
   if (!title || !slug || !markdown) {
     return jsonError(400, "title, slug and markdown are required");
   }
 
-  const rawHtml = normalizeBlogHtmlLinks(markdownToHtml(markdown, title));
+  const rawHtml = cleanBlogArticleHtml(
+    normalizeBlogHtmlLinks(markdownToHtml(markdown, title)),
+    slug
+  );
+  const readerFields = [
+    title, markdown, rawHtml, body.excerpt ?? "", body.meta?.title ?? "",
+    body.meta?.description ?? "", body.featuredImageAlt ?? "",
+    ...(body.faqs ?? []).flatMap((faq) => [faq.question ?? "", faq.answer ?? ""]),
+  ];
+  if (readerFields.some(hasUnpublishableBlogCopy)) {
+    return jsonError(
+      422,
+      "Le contenu contient des notes de rédaction ou des mentions qui ne doivent pas apparaître dans une page publique. Relisez le texte avant de le publier."
+    );
+  }
   const faqsFromBody = extractFaqsFromHtml(rawHtml);
   const faqs = (body.faqs ?? [])
     .map((faq) => ({

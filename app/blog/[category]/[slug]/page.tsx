@@ -24,7 +24,6 @@ import {
   type DisplayBlogPost,
 } from "@/lib/blog-display";
 import { CONTACT_EMAIL, products, whatsAppHref } from "@/lib/products";
-import { SITE_URL_DEFAULT } from "@/lib/brand";
 import { DEFAULT_CITY_SLUG } from "@/lib/cities";
 import { venteProductPath } from "@/lib/routes";
 import { blogClusterSupportLinks } from "@/lib/blog-seo-links";
@@ -36,10 +35,6 @@ import {
   buildGraph,
   faqSchema,
 } from "@/lib/schema";
-
-const siteUrl = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? SITE_URL_DEFAULT
-).replace(/\/$/, "");
 
 type PageProps = {
   params: Promise<{ category: string; slug: string }>;
@@ -206,14 +201,13 @@ export default async function BlogArticlePage({ params }: PageProps) {
                   Pour aller plus loin
                 </h2>
                 <p className="font-body mb-5 max-w-3xl text-sm text-on-surface-variant sm:text-base">
-                  Cet article s&apos;inscrit dans nos guides. Continuez vers la
-                  page principale du sujet et les options disponibles dans votre
-                  ville.
+                  Découvrez les équipements et les services proposés, puis
+                  contactez-nous pour vérifier les possibilités dans votre ville.
                 </p>
                 <div className="space-y-5">
                   <div>
                     <p className="font-heading mb-2 text-sm font-semibold text-on-surface">
-                      Guide principal
+                      Découvrir les solutions
                     </p>
                     <Link
                       href={clusterLinks.pillar.href}
@@ -231,7 +225,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
                   {clusterLinks.relatedPillars.length > 0 ? (
                     <div>
                       <p className="font-heading mb-2 text-sm font-semibold text-on-surface">
-                        Pages liées
+                        À découvrir aussi
                       </p>
                       <ul className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                         {clusterLinks.relatedPillars.map((link) => (
@@ -270,7 +264,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
               {relatedProducts.length > 0 ? (
                 <section className="mt-12 border-t border-outline-variant/30 pt-10">
                   <h2 className="font-heading mb-6 text-xl font-semibold text-primary sm:text-2xl">
-                    Matériel mentionné dans cet article
+                    Équipements utiles pour votre quotidien
                   </h2>
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     {relatedProducts.map((product) => (
