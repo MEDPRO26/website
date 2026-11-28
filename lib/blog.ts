@@ -36,7 +36,7 @@ export type BlogPost = {
 export const blogPosts: BlogPost[] = [
   {
     slug: "concentreur-oxygene-agadir-avantages",
-    title: "Concentrateur d’oxygène à Agadir : avantages et utilisation",
+    title: "Concentrateur d’oxygène à Agadir : utilisation et location",
     excerpt:
       "Débit prescrit, choix entre 5 et 10 litres, installation, entretien et organisation de la location : les repères pour préparer une oxygénothérapie à domicile à Agadir.",
     metaTitle:
@@ -46,8 +46,8 @@ export const blogPosts: BlogPost[] = [
     category: "Respiratoire",
     author: "SOS Santé",
     publishedAt: "2026-06-15",
-    modifiedAt: "2026-11-27",
-    readTime: "5 min",
+    modifiedAt: "2026-11-28",
+    readTime: "7 min",
     image: "/products/concentrateur-oxygene-5l.webp",
     alt: "Concentrateur d’oxygène stationnaire pour utilisation à domicile",
     sections: [
@@ -160,6 +160,36 @@ export const blogPosts: BlogPost[] = [
             label: "Comparer avec un concentrateur portable Inogen",
             href: "/blog/respiratoire/concentrateur-oxygene-portable-inogen-agadir",
           },
+        ],
+      },
+      {
+        type: "heading",
+        content: "Location ou achat : comparer le coût complet",
+      },
+      {
+        type: "paragraph",
+        content: "La durée prévue d’utilisation aide à comparer les formules, sans suffire à elle seule pour choisir. Additionnez le loyer, les accessoires à renouveler, la livraison et la reprise ; pour un achat, demandez les conditions de garantie, d’entretien et d’assistance. Faites préciser ce qui se passe si la prescription change ou si la location doit être prolongée. Aucun tarif ni remboursement ne doit être supposé sans confirmation écrite.",
+      },
+      {
+        type: "heading",
+        content: "Bruit, déplacements et continuité à domicile",
+      },
+      {
+        type: "paragraph",
+        content: "Pour le repos du patient et de ses proches, demandez les données sonores du modèle disponible et respectez ses dégagements de ventilation. Vérifiez le cheminement des câbles et tubulures avec l’installateur, sans ajouter de rallonge ou d’accessoire non autorisé. Un appareil fixe et un appareil portable répondent à des usages différents : la compatibilité avec le repos, le sommeil ou l’effort doit être confirmée par l’équipe soignante.",
+      },
+      {
+        type: "heading",
+        content: "Les informations à confirmer avant la livraison à Agadir",
+      },
+      {
+        type: "list",
+        items: [
+          "Référence exacte du concentrateur, caractéristiques prescrites et accessoires compatibles.",
+          "Adresse, quartier, étage, ascenseur et présence d’un proche pour réceptionner le matériel.",
+          "Date confirmée, prestations de mise en service et démonstration des alarmes.",
+          "Coordonnées du support, modalités de remplacement et procédure en cas de coupure électrique.",
+          "Durée, caution éventuelle, facturation, prolongation et conditions de récupération.",
         ],
       },
     ],

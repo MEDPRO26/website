@@ -5,10 +5,10 @@ import {
   getBlogSitemapEntries,
   getSiteUrl,
   getSitemapEntries,
-  getSitemapLastModified,
   type SitemapId,
 } from "@/lib/sitemap-builders";
 import { buildUrlsetXml, SITEMAP_XML_HEADERS } from "@/lib/sitemap-xml";
+import { convexToDisplay } from "@/lib/blog-display";
 
 export function createSitemapSectionHandler(id: SitemapId) {
   return async function GET(request: Request) {
@@ -22,9 +22,10 @@ export function createSitemapSectionHandler(id: SitemapId) {
     let entries = getSitemapEntries(id);
 
     if (id === "blog") {
-      let convexPosts: { slug: string; categorySlug: string }[] = [];
+      let convexPosts: ReturnType<typeof convexToDisplay>[] = [];
       try {
-        convexPosts = await fetchQuery(api.blogArticles.listPublishedSlugs, {});
+        const rows = await fetchQuery(api.blogArticles.listPublished, {});
+        convexPosts = rows.map(convexToDisplay);
       } catch {
         // Convex unavailable — keep static blog URLs only.
       }
@@ -33,8 +34,7 @@ export function createSitemapSectionHandler(id: SitemapId) {
 
     const xml = buildUrlsetXml(
       entries,
-      getSiteUrl(),
-      getSitemapLastModified()
+      getSiteUrl()
     );
 
     return new Response(xml, { headers: SITEMAP_XML_HEADERS });

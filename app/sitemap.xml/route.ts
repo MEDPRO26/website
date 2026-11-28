@@ -1,7 +1,6 @@
 import { isCrmHostname } from "@/lib/hosts";
 import {
   getSiteUrl,
-  getSitemapLastModified,
   SITEMAP_SECTIONS,
 } from "@/lib/sitemap-builders";
 import {
@@ -19,8 +18,7 @@ export function GET(request: Request) {
 
   const xml = buildSitemapIndexXml(
     SITEMAP_SECTIONS,
-    getSiteUrl(),
-    getSitemapLastModified()
+    getSiteUrl()
   );
 
   return new Response(xml, { headers: SITEMAP_XML_HEADERS });

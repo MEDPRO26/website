@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchQuery } from "convex/nextjs";
@@ -10,6 +10,7 @@ import Navbar from "@/components/navbar";
 import SiteFooter from "@/components/site-footer";
 import { api } from "@/convex/_generated/api";
 import { blogPosts, getBlogPostBySlug } from "@/lib/blog";
+import { isConsolidatedBlogSlug, OXYGEN_AGADIR_GUIDE_PATH } from "@/lib/blog-content-updates";
 import {
   BLOG_CATEGORIES,
   getBlogCategory,
@@ -57,6 +58,7 @@ async function loadAllPosts() {
 }
 
 async function resolveLegacyArticleRedirect(segment: string) {
+  if (isConsolidatedBlogSlug(segment)) permanentRedirect(OXYGEN_AGADIR_GUIDE_PATH);
   try {
     const imported = await fetchQuery(api.blogArticles.getPublishedBySlug, {
       slug: segment,

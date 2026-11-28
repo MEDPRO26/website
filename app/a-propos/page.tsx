@@ -463,6 +463,35 @@ export default function AboutPage() {
             </div>
           </div>
         </section>
+        <section id="nos-guides" className="scroll-mt-28 border-t border-outline-variant/30 px-4 py-12 sm:px-6">
+          <div className="mx-auto max-w-3xl">
+            <h2 className="font-heading mb-4 text-2xl font-semibold text-primary">
+              Les guides de l’équipe éditoriale SOS Santé
+            </h2>
+            <p className="font-body mb-4 leading-relaxed text-on-surface-variant">
+              Nos guides donnent des repères pratiques aux familles pour
+              préparer une demande de matériel médical ou d’accompagnement à
+              domicile : accès au logement, questions à poser, organisation et
+              conditions du devis. L’équipe éditoriale publie ces informations
+              au nom de SOS Santé.
+            </p>
+            <p className="font-body mb-4 leading-relaxed text-on-surface-variant">
+              Les conseils généraux ne remplacent ni une consultation ni une
+              prescription. Le diagnostic, le choix du traitement et les
+              réglages médicaux relèvent du professionnel de santé qui suit la
+              personne. Les sources et les notices citées permettent
+              d’approfondir les sujets concernés.
+            </p>
+            <p className="font-body leading-relaxed text-on-surface-variant">
+              Pour signaler une information à corriger ou demander une
+              précision sur notre offre, {" "}
+              <Link href="/contact" className="text-primary underline underline-offset-4">
+                contactez notre équipe
+              </Link>. La disponibilité du matériel, les tarifs et les délais
+              sont à confirmer pour chaque demande.
+            </p>
+          </div>
+        </section>
       </main>
       <SiteFooter />
     </>

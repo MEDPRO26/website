@@ -4,6 +4,7 @@ import { getAllCareServicePageParams } from "@/lib/care-services";
 import { blogPosts } from "@/lib/blog";
 import { BLOG_CATEGORIES, resolveCategorySlug } from "@/lib/blog-categories";
 import { staticToDisplay } from "@/lib/blog-display";
+import { isConsolidatedBlogSlug } from "@/lib/blog-content-updates";
 import { legalPages } from "@/lib/legal-routes";
 import { getAllProductLandingSlugs } from "@/lib/product-landing-pages";
 import { getActiveVenteCitySlugs, getAllCityProductParams } from "@/lib/products";
@@ -26,6 +27,7 @@ export type SitemapId = "pages" | "catalog" | "products" | "blog";
 export type SitemapEntry = {
   path: string;
   priority: number;
+  lastModified?: string;
 };
 
 export const SITEMAP_SECTIONS: { id: SitemapId; path: string }[] = [
@@ -35,17 +37,11 @@ export const SITEMAP_SECTIONS: { id: SitemapId; path: string }[] = [
   { id: "blog", path: "/sitemap/blog.xml" },
 ];
 
-const LAST_MODIFIED = "2026-06-25";
-
 export function getSiteUrl() {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? SITE_URL_DEFAULT).replace(
     /\/$/,
     ""
   );
-}
-
-export function getSitemapLastModified() {
-  return LAST_MODIFIED;
 }
 
 function pagesEntries(): SitemapEntry[] {
@@ -99,28 +95,40 @@ function productsEntries(): SitemapEntry[] {
   }));
 }
 
-type BlogSitemapItem = { slug: string; categorySlug: string };
+type BlogSitemapItem = {
+  slug: string;
+  categorySlug: string;
+  publishedAt: string;
+  modifiedAt: string;
+};
 
 function blogEntries(extra: BlogSitemapItem[] = []): SitemapEntry[] {
-  const bySlug = new Map<string, string>();
+  const bySlug = new Map<string, BlogSitemapItem>();
   for (const post of blogPosts) {
     const display = staticToDisplay(post);
-    bySlug.set(display.slug, display.categorySlug);
+    bySlug.set(display.slug, display);
   }
   for (const item of extra) {
-    if (item.slug) {
-      bySlug.set(item.slug, resolveCategorySlug(item.categorySlug));
+    if (item.slug && !isConsolidatedBlogSlug(item.slug)) {
+      bySlug.set(item.slug, { ...item, categorySlug: resolveCategorySlug(item.categorySlug) });
     }
   }
+
+  const posts = [...bySlug.values()].filter((post) => !isConsolidatedBlogSlug(post.slug));
+  const latestDate = (items: BlogSitemapItem[]) => items
+    .map((item) => item.modifiedAt || item.publishedAt)
+    .filter(Boolean).sort().at(-1);
 
   const categoryPages = BLOG_CATEGORIES.map((category) => ({
     path: `/blog/${category.slug}`,
     priority: 0.75,
+    lastModified: latestDate(posts.filter((post) => post.categorySlug === category.slug)),
   }));
 
-  const articlePages = [...bySlug.entries()].map(([slug, categorySlug]) => ({
-    path: `/blog/${categorySlug}/${slug}`,
+  const articlePages = posts.map((post) => ({
+    path: `/blog/${post.categorySlug}/${post.slug}`,
     priority: 0.8,
+    lastModified: post.modifiedAt || post.publishedAt,
   }));
 
   return [...categoryPages, ...articlePages];

@@ -390,9 +390,10 @@ export function blogPostingSchema(post: {
     },
     author: {
       "@type": "Organization",
-      "@id": `${siteUrl}/#organization`,
+      "@id": `${siteUrl}/#editorial-team`,
       name: post.author || SITE_NAME,
-      url: siteUrl,
+      url: `${siteUrl}/a-propos#nos-guides`,
+      parentOrganization: { "@id": `${siteUrl}/#organization` },
     },
     publisher: { "@id": `${siteUrl}/#organization` },
     datePublished: post.publishedAt,

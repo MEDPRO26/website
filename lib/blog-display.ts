@@ -8,6 +8,16 @@ import {
 import { PUBLIC_SITE_ORIGIN } from "@/lib/hosts";
 import { normalizeBlogHtmlLinks } from "@/lib/blog-link-redirects";
 import { cleanBlogArticleHtml } from "@/lib/blog-editorial";
+import {
+  BLOG_COPY_UPDATED_AT,
+  BLOG_COPY_UPDATES,
+  BLOG_EDITORIAL_TEAM,
+  isConsolidatedBlogSlug,
+  LOW_OXYGEN_FAQS,
+  LOW_OXYGEN_HTML,
+  LOW_OXYGEN_SOURCES,
+  WHEELCHAIR_SOURCES,
+} from "@/lib/blog-content-updates";
 
 export type DisplayBlogPost = {
   source: "static" | "convex";
@@ -54,7 +64,7 @@ export function staticToDisplay(post: BlogPost): DisplayBlogPost {
     category: categoryLabel(categorySlug),
     categorySlug,
     categories: [categorySlug],
-    author: post.author,
+    author: BLOG_EDITORIAL_TEAM,
     publishedAt: post.publishedAt,
     modifiedAt: post.modifiedAt,
     readTime: post.readTime,
@@ -87,25 +97,36 @@ export function convexToDisplay(article: {
   faqs: { question: string; answer: string }[];
 }): DisplayBlogPost {
   const categorySlug = resolveCategorySlug(article.categories[0]);
+  const copy = BLOG_COPY_UPDATES[article.slug];
+  const lowOxygen = article.slug === "augmenter-taux-oxygene-sang-maison";
+  const cleanedHtml = cleanBlogArticleHtml(normalizeBlogHtmlLinks(article.html), article.slug);
+  const changed = Boolean(copy) || cleanedHtml !== article.html;
+  const originalModifiedAt = toDateString(article.updatedAt);
+  const title = copy?.title ?? article.title;
+  const description = copy?.description;
   return {
     source: "convex",
     id: article._id,
     slug: article.slug,
-    title: article.title,
-    excerpt: article.excerpt,
-    metaTitle: article.metaTitle || article.title,
-    metaDescription: article.metaDescription || article.excerpt,
+    title,
+    excerpt: description ?? article.excerpt,
+    metaTitle: copy ? `${title} | SOS Santé` : article.metaTitle || article.title,
+    metaDescription: description ?? (article.metaDescription || article.excerpt),
     category: categoryLabel(categorySlug),
     categorySlug,
     categories: article.categories.map(resolveCategorySlug),
-    author: article.author,
+    author: BLOG_EDITORIAL_TEAM,
     publishedAt: toDateString(article.publishedAt ?? article.createdAt),
-    modifiedAt: toDateString(article.updatedAt),
-    readTime: article.readTime,
+    modifiedAt: changed && originalModifiedAt < BLOG_COPY_UPDATED_AT
+      ? BLOG_COPY_UPDATED_AT
+      : originalModifiedAt,
+    readTime: lowOxygen ? "4 min" : article.readTime,
     image: article.featuredImageUrl || "/sos-sante-hero.webp",
-    alt: article.featuredImageAlt || article.title,
-    html: cleanBlogArticleHtml(normalizeBlogHtmlLinks(article.html), article.slug),
-    faqs: article.faqs,
+    alt: article.featuredImageAlt || title,
+    html: lowOxygen ? LOW_OXYGEN_HTML : cleanedHtml,
+    faqs: lowOxygen ? LOW_OXYGEN_FAQS : article.faqs,
+    sources: lowOxygen ? LOW_OXYGEN_SOURCES
+      : article.slug === "fauteuil-roulant-agadir-domicile" ? WHEELCHAIR_SOURCES : undefined,
     keywords: article.metaKeywords
       ? article.metaKeywords.split(",").map((k) => k.trim()).filter(Boolean)
       : undefined,
@@ -146,7 +167,7 @@ export function mergeBlogLists(
   for (const post of convexPosts) {
     bySlug.set(post.slug, post);
   }
-  return [...bySlug.values()].sort((a, b) =>
+  return [...bySlug.values()].filter((post) => !isConsolidatedBlogSlug(post.slug)).sort((a, b) =>
     b.publishedAt.localeCompare(a.publishedAt)
   );
 }

@@ -74,12 +74,12 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
         ) : null}
         <div className="mt-5 flex flex-wrap items-start gap-3 rounded-2xl border border-surface-container-high bg-surface-container-low/40 p-4">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <MaterialIcon name="verified" className="text-xl" />
+            <MaterialIcon name="menu_book" className="text-xl" />
           </div>
           <div className="min-w-0">
             <p className="font-heading text-sm font-semibold text-primary">
-              Rédigé par{" "}
-              <Link href={ABOUT_PATH} className="underline-offset-2 hover:underline">
+              Publié par{" "}
+              <Link href={`${ABOUT_PATH}#nos-guides`} className="underline-offset-2 hover:underline">
                 {post.author || SITE_NAME}
               </Link>
             </p>
@@ -94,6 +94,12 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
             </p>
           </div>
         </div>
+        <p className="mt-4 font-body text-sm leading-relaxed text-on-surface-variant">
+          Ces informations aident à préparer votre demande de matériel ou
+          d’accompagnement. Pour les soins, le choix d’un traitement ou les
+          réglages d’un appareil, suivez les consignes du professionnel de santé
+          qui vous accompagne.
+        </p>
       </header>
 
       {bodyHtml ? (

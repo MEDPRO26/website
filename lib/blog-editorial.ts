@@ -40,6 +40,7 @@ function isDraftInstruction(text: string, heading: boolean): boolean {
   const linkInstruction = /^(?:inserer|integrer|ajouter|ajoutez?|orienter)\b.*\b(?:liens?|ancre|encadre|articles? supports?)\b/;
   const tableInstruction = /^(?:prevoir|preparez) un tableau\b.*(?:comparatif|pratique|recapitulatif|de budget|colonnes)/;
   return linkInstruction.test(text)
+    || /^(?:une? )?introduction de \d+\b.*\bmots\b/.test(text)
     || /^dans un court encadre\b.*\b(?:integrer|inserer)\b.*\bliens?\b/.test(text)
     || (heading && tableInstruction.test(text))
     || /^prevoir un lien\b/.test(text);
@@ -53,6 +54,12 @@ function rewriteBlock(
 ): string | null {
   const text = plainText(body);
   if (isDraftInstruction(text, heading)) return null;
+
+  if (heading && /^prevoir une (?:courte )?liste\b/.test(text)) {
+    return /questions familiales/.test(text)
+      ? "Les questions à poser en famille"
+      : "Les points à vérifier avant de confirmer";
+  }
 
   if (heading && /\bappels? a l'action\b/.test(text)) {
     return /^appel a l'action pour assistance/.test(text)
@@ -88,7 +95,12 @@ function rewriteBlock(
 }
 
 export function cleanBlogArticleHtml(html: string, slug = ""): string {
-  return html.replace(
+  // This imported resource list mixed wheelchairs with unrelated window shutters.
+  const withoutBadResources = html.replace(
+    /<h[2-6]\b[^>]*>\s*Res(?:s)?ources\s*<\/h[2-6]>\s*<ul\b[^>]*>[\s\S]*?<\/ul>/gi,
+    (block) => /(?:ingelec\.ma|somfy\.ma|locamed\.ma|larousse\.fr\/dictionnaires\/francais\/roulant)/i.test(block) ? "" : block
+  );
+  return withoutBadResources.replace(
     /(<(h[2-6]|p)\b[^>]*>)([\s\S]*?)(<\/\2\s*>)/gi,
     (_match, opening: string, tag: string, body: string, closing: string) => {
       const clean = rewriteBlock(body, tag.toLowerCase() !== "p", slug, "html");
@@ -120,7 +132,8 @@ export function cleanBlogArticleMarkdown(markdown: string, slug = ""): string {
 /** Reject remaining drafting terminology or prohibited attribution on import. */
 export function hasUnpublishableBlogCopy(value: string): boolean {
   const text = plainText(value.replace(/\]\([^)]+\)/g, "]"));
-  return /\b(?:page|lien) pilier\b|\ble pilier sur\b|\barticles? supports?\b|\bclusters?\b|\bseo\b|catalogue editorial|avant publication|\bappels? a l'action\b/.test(text)
+  return /(?:ingelec\.ma|somfy\.ma|locamed\.ma|larousse\.fr\/dictionnaires\/francais\/roulant)/i.test(value)
+    || /\b(?:page|lien) pilier\b|\ble pilier sur\b|\barticles? supports?\b|\bclusters?\b|\bseo\b|catalogue editorial|avant publication|\bappels? a l'action\b/.test(text)
     || /intelligence\s+artificielle|chat\s*gpt|open\s*ai|\bia\b|(?<!')\bai\b/.test(text)
     || isDraftInstruction(text.replace(/^#{1,6}\s*/, ""), true);
 }

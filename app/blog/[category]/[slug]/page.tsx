@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,6 +28,7 @@ import { DEFAULT_CITY_SLUG } from "@/lib/cities";
 import { venteProductPath } from "@/lib/routes";
 import { blogClusterSupportLinks } from "@/lib/blog-seo-links";
 import { extractFaqsFromHtml } from "@/lib/markdown";
+import { isConsolidatedBlogSlug, OXYGEN_AGADIR_GUIDE_PATH } from "@/lib/blog-content-updates";
 import { TrackedWhatsAppLink } from "@/components/tracked-whatsapp-link";
 import {
   blogPostingSchema,
@@ -68,6 +69,9 @@ export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { category, slug } = await params;
+  if (isConsolidatedBlogSlug(slug)) {
+    return { alternates: { canonical: OXYGEN_AGADIR_GUIDE_PATH } };
+  }
   const post = await loadDisplayPost(slug);
   if (!post) return {};
 
@@ -150,6 +154,10 @@ export default async function BlogArticlePage({ params }: PageProps) {
 
   if (!isBlogCategorySlug(category)) {
     notFound();
+  }
+
+  if (isConsolidatedBlogSlug(slug)) {
+    permanentRedirect(OXYGEN_AGADIR_GUIDE_PATH);
   }
 
   const post = await loadDisplayPost(slug);
