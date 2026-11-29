@@ -40,6 +40,7 @@ function isDraftInstruction(text: string, heading: boolean): boolean {
   const linkInstruction = /^(?:inserer|integrer|ajouter|ajoutez?|orienter)\b.*\b(?:liens?|ancre|encadre|articles? supports?)\b/;
   const tableInstruction = /^(?:prevoir|preparez) un tableau\b.*(?:comparatif|pratique|recapitulatif|de budget|colonnes)/;
   return linkInstruction.test(text)
+    || (heading && /^(?:annoncer |reponse courte\b|presenter chaque famille|aider une famille au maroc a)/.test(text))
     || /^(?:une? )?introduction de \d+\b.*\bmots\b/.test(text)
     || /^dans un court encadre\b.*\b(?:integrer|inserer)\b.*\bliens?\b/.test(text)
     || (heading && tableInstruction.test(text))
@@ -54,6 +55,8 @@ function rewriteBlock(
 ): string | null {
   const text = plainText(body);
   if (isDraftInstruction(text, heading)) return null;
+
+  if (heading && /^presenter une coordination/.test(text)) return "Comment organiser votre demande";
 
   if (heading && /^prevoir une (?:courte )?liste\b/.test(text)) {
     return /questions familiales/.test(text)
@@ -133,6 +136,7 @@ export function cleanBlogArticleMarkdown(markdown: string, slug = ""): string {
 export function hasUnpublishableBlogCopy(value: string): boolean {
   const text = plainText(value.replace(/\]\([^)]+\)/g, "]"));
   return /(?:ingelec\.ma|somfy\.ma|locamed\.ma|larousse\.fr\/dictionnaires\/francais\/roulant)/i.test(value)
+    || /photo\s*:\s*h[1-6]\b|authentic real photograph/i.test(text)
     || /\b(?:page|lien) pilier\b|\ble pilier sur\b|\barticles? supports?\b|\bclusters?\b|\bseo\b|catalogue editorial|avant publication|\bappels? a l'action\b/.test(text)
     || /intelligence\s+artificielle|chat\s*gpt|open\s*ai|\bia\b|(?<!')\bai\b/.test(text)
     || isDraftInstruction(text.replace(/^#{1,6}\s*/, ""), true);

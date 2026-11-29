@@ -119,7 +119,7 @@ function blogEntries(extra: BlogSitemapItem[] = []): SitemapEntry[] {
     .map((item) => item.modifiedAt || item.publishedAt)
     .filter(Boolean).sort().at(-1);
 
-  const categoryPages = BLOG_CATEGORIES.map((category) => ({
+  const categoryPages = BLOG_CATEGORIES.filter((category) => posts.some((post) => post.categorySlug === category.slug)).map((category) => ({
     path: `/blog/${category.slug}`,
     priority: 0.75,
     lastModified: latestDate(posts.filter((post) => post.categorySlug === category.slug)),

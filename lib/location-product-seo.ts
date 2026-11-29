@@ -8,6 +8,10 @@ import {
 
 const SEO_TITLE_SUFFIX = " | SOS Santé";
 
+function rentalProductName(name: string) {
+  return normalizePublicDash(name).replace(/\s*\(\s*location\s*\)/gi, "").replace(/\s+/g, " ").trim();
+}
+
 /** Meta title: product + city + brand. */
 export function formatLocationProductMetaTitle(
   productName: string,
@@ -15,7 +19,7 @@ export function formatLocationProductMetaTitle(
 ): string {
   const city = getCityBySlug(citySlug)!;
   return normalizePublicDash(
-    `${normalizePublicDash(productName)} location ${city.name}${SEO_TITLE_SUFFIX}`
+    `${rentalProductName(productName)} en location à ${city.name}${SEO_TITLE_SUFFIX}`
   );
 }
 
@@ -25,7 +29,7 @@ export function formatLocationProductMetaDescription(
 ): string {
   const city = getCityBySlug(citySlug)!;
   const overlay = getCityProductOverlay(citySlug);
-  const product = normalizePublicDash(productName);
+  const product = rentalProductName(productName);
   return `SOS Santé Maroc vous aide à louer ${product} à ${city.name} selon disponibilité (${overlay.zonesLabel}). Demandez un devis et une orientation rapide.`;
 }
 
@@ -35,7 +39,7 @@ export function formatLocationProductH1(
 ): string {
   const city = getCityBySlug(citySlug)!;
   return normalizePublicDash(
-    `Location ${frenchDe(normalizePublicDash(productName))} à ${city.name}`
+    `Location ${frenchDe(rentalProductName(productName))} à ${city.name}`
   );
 }
 

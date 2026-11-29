@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
-import { fetchMutation } from "convex/nextjs";
+import { fetchMutation, fetchQuery } from "convex/nextjs";
 import { api } from "@/convex/_generated/api";
 import { resolveCategorySlug, blogPostPath } from "@/lib/blog-categories";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/hosts";
+import { consolidatedBlogPath } from "@/lib/blog-content-updates";
+import { blogImageAlt, rewriteBlogImageAlts, rewriteBlogMarkdownImageAlts } from "@/lib/blog-media";
+import { polishBlogHeadings, polishBlogWording, replaceBlogIntroduction, deduplicateBlogLinks } from "@/lib/blog-reader-copy";
+import { addBlogReadingLinks } from "@/lib/blog-reading";
+import { unchangedPublishedBlogImport } from "@/lib/blog-import-comparison";
 import {
   cleanBlogArticleHtml,
   cleanBlogArticleMarkdown,
@@ -66,8 +71,10 @@ export async function POST(request: Request) {
   const title = body.title?.trim() ?? "";
   const slugRaw = body.slug?.trim() || title;
   const slug = normalizeSlug(slugRaw);
+  const destination = consolidatedBlogPath(slug);
+  if (destination) return jsonError(409, `Ce guide a été regroupé dans ${destination}. Mettez à jour le guide conservé.`);
   const markdown = cleanBlogArticleMarkdown(
-    normalizeBlogMarkdownLinks(body.markdown?.trim() ?? ""),
+    rewriteBlogMarkdownImageAlts(normalizeBlogMarkdownLinks(body.markdown?.trim() ?? "")),
     slug
   );
 
@@ -75,13 +82,17 @@ export async function POST(request: Request) {
     return jsonError(400, "title, slug and markdown are required");
   }
 
-  const rawHtml = cleanBlogArticleHtml(
+  const cleanHtml = cleanBlogArticleHtml(
     normalizeBlogHtmlLinks(markdownToHtml(markdown, title)),
     slug
   );
+  const rawHtml = deduplicateBlogLinks(addBlogReadingLinks(rewriteBlogImageAlts(
+    replaceBlogIntroduction(polishBlogHeadings(polishBlogWording(cleanHtml), title), slug)
+  ), slug));
+  const featuredImageAlt = blogImageAlt(body.featuredImageUrl ?? "", body.featuredImageAlt ?? "");
   const readerFields = [
     title, markdown, rawHtml, body.excerpt ?? "", body.meta?.title ?? "",
-    body.meta?.description ?? "", body.featuredImageAlt ?? "",
+    body.meta?.description ?? "", featuredImageAlt,
     ...(body.faqs ?? []).flatMap((faq) => [faq.question ?? "", faq.answer ?? ""]),
   ];
   if (readerFields.some(hasUnpublishableBlogCopy)) {
@@ -104,7 +115,7 @@ export async function POST(request: Request) {
   );
 
   try {
-    const result = await fetchMutation(api.blogArticles.importFromNexus, {
+    const payload = {
       secret,
       title,
       slug,
@@ -119,12 +130,17 @@ export async function POST(request: Request) {
       metaKeywords: body.meta?.keywords,
       featuredImageUrl: body.featuredImageUrl,
       featuredImageR2Key: body.featuredImageR2Key,
-      featuredImageAlt: body.featuredImageAlt,
-      categories: body.categories ?? [],
+      featuredImageAlt,
+      categories: (body.categories ?? []).map(resolveCategorySlug),
       faqs: resolvedFaqs,
       readTime: estimateReadTime(markdown),
       author: "SOS Santé",
-    });
+    };
+    const existing = body.publish === true
+      ? await fetchQuery(api.blogArticles.getPublishedBySlug, { slug }) : null;
+    const result = unchangedPublishedBlogImport(existing, payload) && existing
+      ? { ok: true as const, id: existing._id, slug, language: existing.language, status: existing.status, created: false }
+      : await fetchMutation(api.blogArticles.importFromNexus, payload);
 
     if (!result.ok) {
       if (result.error === "unauthorized") {

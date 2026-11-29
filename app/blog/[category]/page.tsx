@@ -9,17 +9,19 @@ import JsonLd from "@/components/json-ld";
 import Navbar from "@/components/navbar";
 import SiteFooter from "@/components/site-footer";
 import { api } from "@/convex/_generated/api";
-import { blogPosts, getBlogPostBySlug } from "@/lib/blog";
-import { isConsolidatedBlogSlug, OXYGEN_AGADIR_GUIDE_PATH } from "@/lib/blog-content-updates";
+import { getBlogPostBySlug } from "@/lib/blog";
+import { consolidatedBlogPath } from "@/lib/blog-content-updates";
+import { loadBlogCatalog } from "@/lib/blog-catalog";
 import {
   BLOG_CATEGORIES,
   getBlogCategory,
   isBlogCategorySlug,
+  activeBlogCategories,
+  BLOG_CATEGORY_TITLES,
 } from "@/lib/blog-categories";
 import {
   convexToDisplay,
   filterPostsByCategory,
-  mergeBlogLists,
   postHref,
   staticToDisplay,
 } from "@/lib/blog-display";
@@ -47,18 +49,12 @@ export async function generateStaticParams() {
 }
 
 async function loadAllPosts() {
-  let imported: ReturnType<typeof convexToDisplay>[] = [];
-  try {
-    const rows = await fetchQuery(api.blogArticles.listPublished, {});
-    imported = rows.map(convexToDisplay);
-  } catch {
-    imported = [];
-  }
-  return mergeBlogLists(blogPosts, imported);
+  return loadBlogCatalog();
 }
 
 async function resolveLegacyArticleRedirect(segment: string) {
-  if (isConsolidatedBlogSlug(segment)) permanentRedirect(OXYGEN_AGADIR_GUIDE_PATH);
+  const destination = consolidatedBlogPath(segment);
+  if (destination) permanentRedirect(destination);
   try {
     const imported = await fetchQuery(api.blogArticles.getPublishedBySlug, {
       slug: segment,
@@ -93,14 +89,17 @@ export async function generateMetadata({
     return {};
   }
   const category = getBlogCategory(segment)!;
+  const posts = filterPostsByCategory(await loadAllPosts(), category.slug);
+  const title = `${BLOG_CATEGORY_TITLES[category.slug] ?? category.name} | SOS Santé`;
   return {
-    title: `${category.name} | Blog SOS Santé`,
+    title,
+    robots: posts.length === 0 ? { index: false, follow: true } : undefined,
     description: category.description,
     alternates: {
       canonical: `/blog/${category.slug}`,
     },
     openGraph: {
-      title: `${category.name} | Blog SOS Santé`,
+      title,
       description: category.description,
       url: `/blog/${category.slug}`,
       type: "website",
@@ -122,11 +121,12 @@ export default async function BlogCategoryPage({ params }: PageProps) {
   const category = getBlogCategory(segment)!;
   const allPosts = await loadAllPosts();
   const posts = filterPostsByCategory(allPosts, category.slug);
+  const categories = activeBlogCategories(allPosts);
 
   const schema = buildGraph(
     webPageSchema(
       `/blog/${category.slug}`,
-      `${category.name} | Blog SOS Santé`,
+      BLOG_CATEGORY_TITLES[category.slug] ?? category.name,
       category.description
     ),
     breadcrumbSchema([
@@ -161,7 +161,7 @@ export default async function BlogCategoryPage({ params }: PageProps) {
         <section className="px-4 pb-8 pt-4 sm:px-6 sm:pb-10">
           <div className="mx-auto max-w-7xl">
             <h1 className="font-heading mb-3 text-3xl font-bold text-primary sm:text-4xl">
-              {category.name}
+              {BLOG_CATEGORY_TITLES[category.slug] ?? category.name}
             </h1>
             <p className="font-body max-w-2xl text-base text-on-surface-variant sm:text-lg">
               {category.description}
@@ -173,7 +173,7 @@ export default async function BlogCategoryPage({ params }: PageProps) {
               >
                 Tous
               </Link>
-              {BLOG_CATEGORIES.map((item) => (
+              {categories.map((item) => (
                 <Link
                   key={item.slug}
                   href={`/blog/${item.slug}`}

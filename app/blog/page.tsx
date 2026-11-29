@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { fetchQuery } from "convex/nextjs";
 import Breadcrumb from "@/components/breadcrumb";
 import { BlogPostCard } from "@/components/blog-post-card";
 import { BlogSidebar } from "@/components/blog-sidebar";
 import JsonLd from "@/components/json-ld";
 import Navbar from "@/components/navbar";
 import SiteFooter from "@/components/site-footer";
-import { api } from "@/convex/_generated/api";
-import { blogPosts } from "@/lib/blog";
-import { BLOG_CATEGORIES } from "@/lib/blog-categories";
+import { activeBlogCategories } from "@/lib/blog-categories";
+import { loadBlogCatalog } from "@/lib/blog-catalog";
 import {
-  convexToDisplay,
-  mergeBlogLists,
   postHref,
 } from "@/lib/blog-display";
 import { HERO_IMAGE, SITE_URL_DEFAULT } from "@/lib/brand";
@@ -68,15 +64,8 @@ function MaterialIcon({
 }
 
 export default async function BlogPage() {
-  let imported: ReturnType<typeof convexToDisplay>[] = [];
-  try {
-    const rows = await fetchQuery(api.blogArticles.listPublished, {});
-    imported = rows.map(convexToDisplay);
-  } catch {
-    imported = [];
-  }
-
-  const posts = mergeBlogLists(blogPosts, imported);
+  const posts = await loadBlogCatalog();
+  const categories = activeBlogCategories(posts);
 
   const blogSchema = buildGraph(
     webPageSchema(
@@ -130,7 +119,7 @@ export default async function BlogPage() {
               et louer du matériel médical à Agadir et au Maroc.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-2">
-              {BLOG_CATEGORIES.map((category) => (
+              {categories.map((category) => (
                 <Link
                   key={category.slug}
                   href={`/blog/${category.slug}`}

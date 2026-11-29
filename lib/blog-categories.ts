@@ -5,6 +5,21 @@ export type BlogCategory = {
   description: string;
 };
 
+export function activeBlogCategories(posts: { categorySlug: string; categories?: string[] }[]) {
+  const populated = new Set(posts.map((post) => post.categorySlug));
+  return BLOG_CATEGORIES.filter((category) => populated.has(category.slug));
+}
+
+export const BLOG_CATEGORY_TITLES: Record<string, string> = {
+  guide: "Guides pour choisir son matériel médical à domicile",
+  respiratoire: "Oxygène, CPAP et matériel respiratoire à domicile",
+  mobilite: "Fauteuils roulants et aides à la mobilité",
+  confort: "Lits et équipements de confort à domicile",
+  soins: "Préparer et organiser les soins à domicile",
+  location: "Conseils pour louer du matériel médical",
+  "famille-aidants": "Conseils pratiques pour les familles et les aidants",
+};
+
 /** Public categories for SOS Santé blog + SEO Nexus via GET /api/categories */
 export const BLOG_CATEGORIES: BlogCategory[] = [
   {

@@ -9,7 +9,22 @@ export const OXYGEN_AGADIR_GUIDE_PATH =
 export const CONSOLIDATED_BLOG_SLUGS = [
   "concentrateur-oxygene-agadir",
   "location-concentrateurs-oxygene-agadir-confort",
+  "types-fauteuils-roulants-domicile",
+  "comment-choisir-lit-medicalise-convalescence",
+  "preparer-soins-domicile-famille",
 ] as const;
+
+export const BLOG_CONSOLIDATION_PATHS: Record<string, string> = {
+  "concentrateur-oxygene-agadir": OXYGEN_AGADIR_GUIDE_PATH,
+  "location-concentrateurs-oxygene-agadir-confort": OXYGEN_AGADIR_GUIDE_PATH,
+  "types-fauteuils-roulants-domicile": "/blog/guide/fauteuil-roulant-adapte",
+  "comment-choisir-lit-medicalise-convalescence": "/blog/guide/comment-choisir-lit-medicalise-domicile",
+  "preparer-soins-domicile-famille": "/blog/soins/etapes-organiser-soins-domicile",
+};
+
+export function consolidatedBlogPath(slug: string) {
+  return BLOG_CONSOLIDATION_PATHS[slug];
+}
 
 export function isConsolidatedBlogSlug(slug: string) {
   return CONSOLIDATED_BLOG_SLUGS.some((item) => item === slug);

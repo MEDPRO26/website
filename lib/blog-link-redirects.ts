@@ -1,11 +1,11 @@
 import { PUBLIC_SITE_ORIGIN } from "./hosts";
-import { CONSOLIDATED_BLOG_SLUGS, OXYGEN_AGADIR_GUIDE_PATH } from "./blog-content-updates";
+import { BLOG_CONSOLIDATION_PATHS } from "./blog-content-updates";
 
 /** Obsolete URLs found in published blog content and their verified destinations. */
 export const BLOG_LINK_REDIRECTS = [
-  ...CONSOLIDATED_BLOG_SLUGS.flatMap((slug) => [
-    { source: `/blog/respiratoire/${slug}`, destination: OXYGEN_AGADIR_GUIDE_PATH },
-    { source: `/blog/${slug}`, destination: OXYGEN_AGADIR_GUIDE_PATH },
+  ...Object.entries(BLOG_CONSOLIDATION_PATHS).flatMap(([slug, destination]) => [
+    { source: `/blog/${destination.split("/")[2]}/${slug}`, destination },
+    { source: `/blog/${slug}`, destination },
   ]),
   {
     source: "/aide-soignant-a-domicile-casablanca",

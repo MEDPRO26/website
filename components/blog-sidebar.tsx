@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BLOG_CATEGORIES } from "@/lib/blog-categories";
+import { activeBlogCategories } from "@/lib/blog-categories";
+import { loadBlogCatalog } from "@/lib/blog-catalog";
 import { blogClusterSupportLinks } from "@/lib/blog-seo-links";
 import { DEFAULT_CITY_SLUG } from "@/lib/cities";
 import { PHONE_DISPLAY, PHONE_NUMBER, products, whatsAppHref } from "@/lib/products";
@@ -32,13 +33,14 @@ function MaterialIcon({
   );
 }
 
-export function BlogSidebar({
+export async function BlogSidebar({
   categorySlug,
   articleTitle,
 }: {
   categorySlug?: string;
   articleTitle?: string;
 }) {
+  const categories = activeBlogCategories(await loadBlogCatalog());
   const matchCats = CATEGORY_PRODUCT_MATCH[categorySlug ?? "guide"] ?? [
     "Respiratoire",
     "Confort",
@@ -140,7 +142,7 @@ export function BlogSidebar({
           </span>
         </summary>
         <ul className="mt-3 space-y-1.5">
-          {BLOG_CATEGORIES.map((category) => (
+          {categories.map((category) => (
             <li key={category.slug}>
               <Link
                 href={`/blog/${category.slug}`}

@@ -43,7 +43,7 @@ export function markdownToHtml(markdown: string, _title?: string) {
 }
 
 const FAQ_SECTION_HEADING =
-  /<h2\b[^>]*>\s*(?:FAQ\s*[:\-–—.]?\s*)?Questions?\s+fr[eé]quentes[\s\S]*?<\/h2>/i;
+  /<h2\b[^>]*>\s*(?:FAQ\s*[:\-–—.]?\s*)?Questions?\s+(?:fr[eé]quentes|fr[eé]quemment\s+pos[eé]es|sur\s+les\s+lits\s+m[eé]dicalis[eé]s)[\s\S]*?<\/h2>/i;
 
 /** Also catch standalone "FAQ" / "FAQ :" section titles from Nexus. */
 const FAQ_SECTION_HEADING_LOOSE =
@@ -85,7 +85,7 @@ function isFaqSectionTitle(text: string) {
     normalized === "faq" ||
     normalized.startsWith("faq ") ||
     normalized.startsWith("faq:") ||
-    /^questions?\s+frequentes/.test(normalized)
+    /^questions?\s+(?:frequentes|frequemment posees|sur les lits medicalises)/.test(normalized)
   );
 }
 

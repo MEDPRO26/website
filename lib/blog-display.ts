@@ -8,8 +8,12 @@ import {
 import { PUBLIC_SITE_ORIGIN } from "@/lib/hosts";
 import { normalizeBlogHtmlLinks } from "@/lib/blog-link-redirects";
 import { cleanBlogArticleHtml } from "@/lib/blog-editorial";
+import { blogImageAlt, rewriteBlogImageAlts } from "@/lib/blog-media";
+import { MERGED_BLOG_GUIDES } from "@/lib/blog-merged-guides";
+import { BLOG_POLISH_DATE, BLOG_SEARCH_TITLES, polishBlogWording, polishBlogHeadings, replaceBlogIntroduction, deduplicateBlogLinks } from "@/lib/blog-reader-copy";
+import { addBlogReadingLinks, readingSlugs, BLOG_READING_LINKS } from "@/lib/blog-reading";
+import { blogContentModifiedAt } from "@/lib/blog-publication";
 import {
-  BLOG_COPY_UPDATED_AT,
   BLOG_COPY_UPDATES,
   BLOG_EDITORIAL_TEAM,
   isConsolidatedBlogSlug,
@@ -54,27 +58,31 @@ function toDateString(value: number | string | undefined) {
 
 export function staticToDisplay(post: BlogPost): DisplayBlogPost {
   const categorySlug = resolveCategorySlug(post.category);
-  return {
+  const display: DisplayBlogPost = {
     source: "static",
     slug: post.slug,
     title: post.title,
     excerpt: post.excerpt,
-    metaTitle: post.metaTitle,
+    metaTitle: BLOG_SEARCH_TITLES[post.slug] ? `${BLOG_SEARCH_TITLES[post.slug]} | SOS Santé` : post.metaTitle,
     metaDescription: post.metaDescription,
     category: categoryLabel(categorySlug),
     categorySlug,
     categories: [categorySlug],
     author: BLOG_EDITORIAL_TEAM,
     publishedAt: post.publishedAt,
-    modifiedAt: post.modifiedAt,
+    modifiedAt: BLOG_SEARCH_TITLES[post.slug] ? BLOG_POLISH_DATE : post.modifiedAt,
     readTime: post.readTime,
     image: post.image,
     alt: post.alt,
-    sections: post.sections,
+    sections: [
+      ...post.sections,
+      { type: "links", items: readingSlugs(post.slug).slice(0, 3).map((slug) => BLOG_READING_LINKS[slug]).filter(Boolean) },
+    ],
     faqs: post.faqs ?? [],
     sources: post.sources,
     relatedProducts: post.relatedProducts,
   };
+  return { ...display, modifiedAt: blogContentModifiedAt(display) };
 }
 
 export function convexToDisplay(article: {
@@ -104,33 +112,55 @@ export function convexToDisplay(article: {
   const originalModifiedAt = toDateString(article.updatedAt);
   const title = copy?.title ?? article.title;
   const description = copy?.description;
-  return {
+  const merged = MERGED_BLOG_GUIDES[article.slug];
+  const baseHtml = merged?.html ?? (lowOxygen ? LOW_OXYGEN_HTML : cleanedHtml);
+  const readerHtml = deduplicateBlogLinks(addBlogReadingLinks(
+    rewriteBlogImageAlts(replaceBlogIntroduction(polishBlogHeadings(polishBlogWording(baseHtml), title), article.slug)), article.slug
+  ));
+  const image = lowOxygen ? "/products/oxymetre-doigt.webp" : article.featuredImageUrl || "/sos-sante-hero.webp";
+  const sources = lowOxygen ? LOW_OXYGEN_SOURCES
+    : /fauteuil|deambulateur|transfert/.test(article.slug) ? [...WHEELCHAIR_SOURCES, {
+      label: "NHS : aides à la marche, fauteuils roulants et choix du matériel",
+      href: "https://www.nhs.uk/social-care-and-support/care-services-equipment-and-care-homes/walking-aids-wheelchairs-and-mobility-scooters/",
+    }]
+    : /matelas|lit-medicalise/.test(article.slug) ? [{
+      label: "NHS : prévention et prise en charge des escarres",
+      href: "https://www.nhs.uk/conditions/pressure-sores/",
+    }, {
+      label: "MHRA : évaluation et utilisation sûre des barrières de lit",
+      href: "https://www.gov.uk/guidance/bed-rails-management-and-safe-use",
+    }]
+    : /concentrateur/.test(article.slug) ? LOW_OXYGEN_SOURCES : undefined;
+  const display: DisplayBlogPost = {
     source: "convex",
     id: article._id,
     slug: article.slug,
     title,
     excerpt: description ?? article.excerpt,
-    metaTitle: copy ? `${title} | SOS Santé` : article.metaTitle || article.title,
+    metaTitle: BLOG_SEARCH_TITLES[article.slug] ? `${BLOG_SEARCH_TITLES[article.slug]} | SOS Santé` : copy ? `${title} | SOS Santé` : article.metaTitle || article.title,
     metaDescription: description ?? (article.metaDescription || article.excerpt),
     category: categoryLabel(categorySlug),
     categorySlug,
     categories: article.categories.map(resolveCategorySlug),
     author: BLOG_EDITORIAL_TEAM,
     publishedAt: toDateString(article.publishedAt ?? article.createdAt),
-    modifiedAt: changed && originalModifiedAt < BLOG_COPY_UPDATED_AT
-      ? BLOG_COPY_UPDATED_AT
+    modifiedAt: (changed || readerHtml !== cleanedHtml) && originalModifiedAt < BLOG_POLISH_DATE
+      ? BLOG_POLISH_DATE
       : originalModifiedAt,
-    readTime: lowOxygen ? "4 min" : article.readTime,
-    image: article.featuredImageUrl || "/sos-sante-hero.webp",
-    alt: article.featuredImageAlt || title,
-    html: lowOxygen ? LOW_OXYGEN_HTML : cleanedHtml,
-    faqs: lowOxygen ? LOW_OXYGEN_FAQS : article.faqs,
-    sources: lowOxygen ? LOW_OXYGEN_SOURCES
-      : article.slug === "fauteuil-roulant-agadir-domicile" ? WHEELCHAIR_SOURCES : undefined,
-    keywords: article.metaKeywords
+    readTime: `${Math.max(1, Math.ceil(readerHtml.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length / 220))} min`,
+    image,
+    alt: lowOxygen ? "Oxymètre de pouls destiné à la mesure au doigt" : blogImageAlt(image, article.featuredImageAlt || title),
+    html: readerHtml,
+    faqs: merged?.faqs ?? (lowOxygen ? LOW_OXYGEN_FAQS : article.faqs.map((faq) => ({
+      question: polishBlogWording(`>${faq.question}<`).slice(1, -1),
+      answer: polishBlogWording(`>${faq.answer}<`).slice(1, -1),
+    }))),
+    sources,
+    keywords: lowOxygen ? ["saturation en oxygène", "oxymètre de pouls", "oxygénothérapie prescrite"] : copy ? [title, categoryLabel(categorySlug)] : article.metaKeywords
       ? article.metaKeywords.split(",").map((k) => k.trim()).filter(Boolean)
       : undefined,
   };
+  return { ...display, modifiedAt: blogContentModifiedAt(display) };
 }
 
 export function postHref(post: Pick<DisplayBlogPost, "categorySlug" | "slug">) {

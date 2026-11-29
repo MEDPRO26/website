@@ -1,5 +1,6 @@
 import { notFound, redirect, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
+import { cache } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { fetchQuery } from "convex/nextjs";
@@ -28,7 +29,10 @@ import { DEFAULT_CITY_SLUG } from "@/lib/cities";
 import { venteProductPath } from "@/lib/routes";
 import { blogClusterSupportLinks } from "@/lib/blog-seo-links";
 import { extractFaqsFromHtml } from "@/lib/markdown";
-import { isConsolidatedBlogSlug, OXYGEN_AGADIR_GUIDE_PATH } from "@/lib/blog-content-updates";
+import { consolidatedBlogPath } from "@/lib/blog-content-updates";
+import { loadBlogCatalog } from "@/lib/blog-catalog";
+import { readingSlugs } from "@/lib/blog-reading";
+import { BlogPostCard } from "@/components/blog-post-card";
 import { TrackedWhatsAppLink } from "@/components/tracked-whatsapp-link";
 import {
   blogPostingSchema,
@@ -51,7 +55,7 @@ export async function generateStaticParams() {
   });
 }
 
-async function loadDisplayPost(slug: string): Promise<DisplayBlogPost | null> {
+const loadDisplayPost = cache(async (slug: string): Promise<DisplayBlogPost | null> => {
   try {
     const imported = await fetchQuery(api.blogArticles.getPublishedBySlug, {
       slug,
@@ -63,14 +67,15 @@ async function loadDisplayPost(slug: string): Promise<DisplayBlogPost | null> {
 
   const staticPost = getBlogPostBySlug(slug);
   return staticPost ? staticToDisplay(staticPost) : null;
-}
+});
 
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { category, slug } = await params;
-  if (isConsolidatedBlogSlug(slug)) {
-    return { alternates: { canonical: OXYGEN_AGADIR_GUIDE_PATH } };
+  const destination = consolidatedBlogPath(slug);
+  if (destination) {
+    return { alternates: { canonical: destination } };
   }
   const post = await loadDisplayPost(slug);
   if (!post) return {};
@@ -106,6 +111,12 @@ export async function generateMetadata({
       authors: [post.author],
       publishedTime: post.publishedAt,
       modifiedTime: post.modifiedAt,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: post.metaTitle,
+      description: post.metaDescription,
+      images: [{ url: imageUrl, alt: post.alt }],
     },
   };
 }
@@ -156,9 +167,8 @@ export default async function BlogArticlePage({ params }: PageProps) {
     notFound();
   }
 
-  if (isConsolidatedBlogSlug(slug)) {
-    permanentRedirect(OXYGEN_AGADIR_GUIDE_PATH);
-  }
+  const destination = consolidatedBlogPath(slug);
+  if (destination) permanentRedirect(destination);
 
   const post = await loadDisplayPost(slug);
   if (!post) notFound();
@@ -172,6 +182,11 @@ export default async function BlogArticlePage({ params }: PageProps) {
   );
   const categoryMeta = getBlogCategory(post.categorySlug);
   const clusterLinks = blogClusterSupportLinks(post.categorySlug);
+  const catalog = await loadBlogCatalog();
+  const related = readingSlugs(post.slug)
+    .map((item) => catalog.find((candidate) => candidate.slug === item))
+    .filter((candidate): candidate is DisplayBlogPost => Boolean(candidate))
+    .slice(0, 3);
 
   return (
     <>
@@ -203,6 +218,15 @@ export default async function BlogArticlePage({ params }: PageProps) {
               <article className="mx-auto max-w-3xl lg:mx-0">
                 <BlogArticleBody post={post} />
               </article>
+
+              {related.length > 0 ? (
+                <section aria-label="Guides à lire aussi" className="mt-10 border-t border-outline-variant/30 pt-8">
+                  <h2 className="font-heading mb-5 text-xl font-semibold text-primary">À lire aussi</h2>
+                  <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                    {related.map((guide) => <BlogPostCard key={guide.slug} post={guide} />)}
+                  </div>
+                </section>
+              ) : null}
 
               <section className="mt-12 border-t border-outline-variant/30 pt-10">
                 <h2 className="font-heading mb-3 text-xl font-semibold text-primary sm:text-2xl">
