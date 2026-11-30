@@ -3,6 +3,11 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+// Hosted development copies used to run production housekeeping all month.
+// Set ENABLE_BACKGROUND_JOBS=false on development; production stays enabled by default.
+const runBackgroundJobs = process.env.ENABLE_BACKGROUND_JOBS !== "false";
+
+if (runBackgroundJobs) {
 crons.daily(
   "rental ending reminders",
   { hourUTC: 8, minuteUTC: 0 },
@@ -20,5 +25,7 @@ crons.interval(
   { hours: 1 },
   internal.presence.cleanupStaleSessions
 );
+
+}
 
 export default crons;

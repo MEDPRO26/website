@@ -39,6 +39,7 @@ import type * as lib_notifications from "../lib/notifications.js";
 import type * as lib_orderClient from "../lib/orderClient.js";
 import type * as lib_orderEvents from "../lib/orderEvents.js";
 import type * as lib_orderStatus from "../lib/orderStatus.js";
+import type * as lib_presenceStatistics from "../lib/presenceStatistics.js";
 import type * as lib_pricing from "../lib/pricing.js";
 import type * as lib_purgeAuthUser from "../lib/purgeAuthUser.js";
 import type * as lib_quotePricing from "../lib/quotePricing.js";
@@ -113,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   "lib/orderClient": typeof lib_orderClient;
   "lib/orderEvents": typeof lib_orderEvents;
   "lib/orderStatus": typeof lib_orderStatus;
+  "lib/presenceStatistics": typeof lib_presenceStatistics;
   "lib/pricing": typeof lib_pricing;
   "lib/purgeAuthUser": typeof lib_purgeAuthUser;
   "lib/quotePricing": typeof lib_quotePricing;

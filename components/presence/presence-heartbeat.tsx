@@ -11,7 +11,7 @@ import {
   loadVisitorGeo,
 } from "@/lib/visitor-session";
 
-const HEARTBEAT_INTERVAL_MS = 30_000;
+import { HEARTBEAT_INTERVAL_MS } from "@/lib/presence-policy";
 
 export function PresenceHeartbeat() {
   const pathname = usePathname();
@@ -28,11 +28,14 @@ export function PresenceHeartbeat() {
   }, []);
 
   useEffect(() => {
+    let inFlight = false;
     const send = () => {
+      if (document.visibilityState !== "visible" || inFlight) return;
       const sessionKey = sessionKeyRef.current;
       if (!sessionKey) return;
 
       const geo = geoRef.current;
+      inFlight = true;
       void heartbeat({
         sessionKey,
         path: pathname,
@@ -41,8 +44,8 @@ export function PresenceHeartbeat() {
         countryCode: geo?.countryCode ?? undefined,
         deviceType: deviceTypeRef.current,
       }).catch(() => {
-        // Ignore transient network errors; next interval will retry.
-      });
+        // Ignore transient network errors; next visible interval will retry.
+      }).finally(() => { inFlight = false; });
     };
 
     send();

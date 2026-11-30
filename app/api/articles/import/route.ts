@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { BLOG_CACHE_TAG } from "@/lib/blog-cache-config";
 import { fetchMutation, fetchQuery } from "convex/nextjs";
 import { api } from "@/convex/_generated/api";
 import { resolveCategorySlug, blogPostPath } from "@/lib/blog-categories";
@@ -148,6 +150,8 @@ export async function POST(request: Request) {
       }
       return jsonError(400, result.error);
     }
+
+    revalidateTag(BLOG_CACHE_TAG, { expire: 0 });
 
     const siteUrl = (
       process.env.NEXT_PUBLIC_SITE_URL ?? PUBLIC_SITE_ORIGIN

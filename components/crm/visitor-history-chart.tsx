@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useMemo, useState } from "react";
+import { useQuerySnapshot } from "@/hooks/use-query-snapshot";
+import { QuerySnapshotStatus } from "@/components/crm/query-snapshot-status";
 import { format, subDays, subMonths } from "date-fns";
 import { Globe } from "lucide-react";
 import {
@@ -57,13 +58,7 @@ export function VisitorHistoryChart({ enabled }: { enabled: boolean }) {
   const [startDate, setStartDate] = useState(() => defaultRange("month").startDate);
   const [endDate, setEndDate] = useState(() => defaultRange("month").endDate);
 
-  useEffect(() => {
-    const range = defaultRange(granularity);
-    setStartDate(range.startDate);
-    setEndDate(range.endDate);
-  }, [granularity]);
-
-  const history = useQuery(
+  const snapshot = useQuerySnapshot(
     api.statistics.visitorHistory,
     enabled
       ? {
@@ -73,6 +68,8 @@ export function VisitorHistoryChart({ enabled }: { enabled: boolean }) {
         }
       : "skip"
   );
+
+  const history = snapshot.data;
 
   const chartData = useMemo(() => history?.points ?? [], [history]);
 
@@ -98,6 +95,7 @@ export function VisitorHistoryChart({ enabled }: { enabled: boolean }) {
 
   return (
     <Card className="mb-6 p-5">
+      <QuerySnapshotStatus {...snapshot} />
       <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -144,7 +142,13 @@ export function VisitorHistoryChart({ enabled }: { enabled: boolean }) {
           <label className="text-xs font-medium text-muted-foreground">Regrouper par</label>
           <Select
             value={granularity}
-            onValueChange={(value) => setGranularity(value as Granularity)}
+            onValueChange={(value) => {
+              const next = value as Granularity;
+              const range = defaultRange(next);
+              setGranularity(next);
+              setStartDate(range.startDate);
+              setEndDate(range.endDate);
+            }}
           >
             <SelectTrigger>
               <SelectValue />
@@ -161,7 +165,7 @@ export function VisitorHistoryChart({ enabled }: { enabled: boolean }) {
       <div className="h-64">
         {history === undefined ? (
           <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            Chargement du graphique…
+            {snapshot.error ? "Historique indisponible." : "Chargement du graphique…"}
           </p>
         ) : chartData.length === 0 || chartData.every((point) => point.visitors === 0) ? (
           <p className="flex h-full items-center justify-center text-sm text-muted-foreground">

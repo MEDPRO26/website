@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { useEffect, useState } from "react";
+import { useQuerySnapshot } from "@/hooks/use-query-snapshot";
+import { QuerySnapshotStatus } from "@/components/crm/query-snapshot-status";
 import {
   Activity,
   AlertTriangle,
@@ -61,27 +63,42 @@ function OnlineDot({ online }: { online: boolean }) {
 
 export function AdminStatisticsPage() {
   const { canQuery } = useAdminSession();
-  const data = useQuery(
+  const [asOf, setAsOf] = useState(() => Math.floor(Date.now() / 60_000) * 60_000);
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") setAsOf(Math.floor(Date.now() / 60_000) * 60_000);
+    };
+    const timer = window.setInterval(tick, 60_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, []);
+  const enabled = canQuery("statistics.view");
+  const live = useQuerySnapshot(api.statistics.livePresence, enabled ? { asOf } : "skip");
+  const snapshot = useQuerySnapshot(
     api.statistics.overview,
     canQuery("statistics.view") ? {} : "skip"
   );
 
+  const data = snapshot.data;
   if (data === undefined) {
     return (
-      <p className="text-sm text-muted-foreground">Chargement des statistiques…</p>
+      <div><QuerySnapshotStatus {...snapshot} />{!snapshot.error && <p className="text-sm text-muted-foreground">Chargement des statistiques…</p>}</div>
     );
   }
 
   const { online, totals, deviceStats30d, commissionSettlement, commissionTotals, supplierMissedAlerts } =
-    data;
+    { ...data, ...live.data };
+  const onlineSupplierIds = live.data ? new Set(live.data.onlineSupplierIds) : null;
 
   return (
     <div>
       <PageHeader
         title="Statistiques"
-        description="Présence en temps réel et performance des fournisseurs."
+        description="Présence actualisée chaque minute. Historique actualisé à la demande."
       />
 
+      <QuerySnapshotStatus {...snapshot} />
+      {live.error && <p role="status" className="mb-4 text-sm text-muted-foreground">Présence temporairement indisponible.</p>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Fournisseurs en ligne"
@@ -179,13 +196,13 @@ export function AdminStatisticsPage() {
               Fournisseurs en ligne
             </h2>
           </div>
-          {data.onlineSuppliers.length === 0 ? (
+          {(live.data?.onlineSuppliers ?? data.onlineSuppliers).length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">
               Aucun fournisseur connecté pour le moment.
             </p>
           ) : (
             <div className="divide-y divide-border/50">
-              {data.onlineSuppliers.map((row) => (
+              {(live.data?.onlineSuppliers ?? data.onlineSuppliers).map((row) => (
                 <div
                   key={row.sessionKey}
                   className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
@@ -215,13 +232,13 @@ export function AdminStatisticsPage() {
               Visiteurs en ligne
             </h2>
           </div>
-          {data.onlineVisitors.length === 0 ? (
+          {(live.data?.onlineVisitors ?? data.onlineVisitors).length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">
               Aucun visiteur actif sur le site public.
             </p>
           ) : (
             <div className="divide-y divide-border/50">
-              {data.onlineVisitors.map((row) => (
+              {(live.data?.onlineVisitors ?? data.onlineVisitors).map((row) => (
                 <div
                   key={row.sessionKey}
                   className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
@@ -248,14 +265,14 @@ export function AdminStatisticsPage() {
         </Card>
       </div>
 
-      {data.topVisitorPages.length > 0 ? (
+      {(live.data?.topVisitorPages ?? data.topVisitorPages).length > 0 ? (
         <Card className="mb-6 p-4">
           <h2 className="mb-3 text-sm font-semibold flex items-center gap-2">
             <Activity className="size-4" />
             Pages consultées (visiteurs en ligne)
           </h2>
           <div className="flex flex-wrap gap-2">
-            {data.topVisitorPages.map((row) => (
+            {(live.data?.topVisitorPages ?? data.topVisitorPages).map((row) => (
               <span
                 key={row.path}
                 className="inline-flex items-center gap-2 rounded-full bg-muted/60 px-3 py-1 text-xs"
@@ -303,7 +320,7 @@ export function AdminStatisticsPage() {
                     <div className="text-xs text-muted-foreground">{row.city}</div>
                   </td>
                   <td className="px-4 py-3">
-                    {row.isOnline ? (
+                    {(onlineSupplierIds ? onlineSupplierIds.has(row.supplierId) : row.isOnline) ? (
                       <Tag tone="success">En ligne</Tag>
                     ) : (
                       <Tag tone="neutral">Hors ligne</Tag>

@@ -1,17 +1,14 @@
-import { notFound, redirect, permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { fetchQuery } from "convex/nextjs";
 import Breadcrumb from "@/components/breadcrumb";
 import { BlogPostCard } from "@/components/blog-post-card";
 import { BlogSidebar } from "@/components/blog-sidebar";
 import JsonLd from "@/components/json-ld";
 import Navbar from "@/components/navbar";
 import SiteFooter from "@/components/site-footer";
-import { api } from "@/convex/_generated/api";
-import { getBlogPostBySlug } from "@/lib/blog";
 import { consolidatedBlogPath } from "@/lib/blog-content-updates";
-import { loadBlogCatalog } from "@/lib/blog-catalog";
+import { loadBlogCatalog, loadBlogPost } from "@/lib/blog-catalog";
 import {
   BLOG_CATEGORIES,
   getBlogCategory,
@@ -20,10 +17,8 @@ import {
   BLOG_CATEGORY_TITLES,
 } from "@/lib/blog-categories";
 import {
-  convexToDisplay,
   filterPostsByCategory,
   postHref,
-  staticToDisplay,
 } from "@/lib/blog-display";
 import { HERO_IMAGE, SITE_URL_DEFAULT } from "@/lib/brand";
 import {
@@ -55,30 +50,8 @@ async function loadAllPosts() {
 async function resolveLegacyArticleRedirect(segment: string) {
   const destination = consolidatedBlogPath(segment);
   if (destination) permanentRedirect(destination);
-  try {
-    const imported = await fetchQuery(api.blogArticles.getPublishedBySlug, {
-      slug: segment,
-    });
-    if (imported) {
-      const post = convexToDisplay(imported);
-      redirect(postHref(post));
-    }
-  } catch (error) {
-    // redirect() throws — rethrow Next redirects
-    if (
-      error &&
-      typeof error === "object" &&
-      "digest" in error &&
-      String((error as { digest?: string }).digest).startsWith("NEXT_REDIRECT")
-    ) {
-      throw error;
-    }
-  }
-
-  const staticPost = getBlogPostBySlug(segment);
-  if (staticPost) {
-    redirect(postHref(staticToDisplay(staticPost)));
-  }
+  const post = await loadBlogPost(segment);
+  if (post) permanentRedirect(postHref(post));
 }
 
 export async function generateMetadata({

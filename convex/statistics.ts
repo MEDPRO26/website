@@ -7,7 +7,8 @@ import { formatVisitorLocation, isMorocco } from "../lib/visitor-geo";
 import { visitorDeviceLabel } from "../lib/visitor-device";
 import { getQuotePricing } from "./lib/quotePricing";
 
-const ONLINE_THRESHOLD_MS = 60_000;
+import { ONLINE_THRESHOLD_MS } from "../lib/presence-policy";
+import { livePresenceValidator, readLivePresence } from "./lib/presenceStatistics";
 const FAST_CLAIM_MS = 5 * 60 * 1000;
 const CONSECUTIVE_MISS_ALERT_THRESHOLD = 2;
 
@@ -69,6 +70,16 @@ function formatRelativeTime(ts: number, now: number) {
   const hours = Math.floor(minutes / 60);
   return `Il y a ${hours} h`;
 }
+
+/** Small presence snapshot; the expensive reports have no live subscription. */
+export const livePresence = query({
+  args: { asOf: v.number() },
+  returns: livePresenceValidator,
+  handler: async (ctx, args) => {
+    await requireAdminPermission(ctx, "statistics.view");
+    return readLivePresence(ctx, args.asOf);
+  },
+});
 
 export const overview = query({
   args: {},

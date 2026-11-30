@@ -1,9 +1,7 @@
 import { notFound, redirect, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
-import { cache } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { fetchQuery } from "convex/nextjs";
 import Breadcrumb from "@/components/breadcrumb";
 import { BlogArticleBody, BlogFeaturedImage } from "@/components/blog-article-body";
 import { BlogSidebar } from "@/components/blog-sidebar";
@@ -11,17 +9,13 @@ import JsonLd from "@/components/json-ld";
 import Navbar from "@/components/navbar";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import SiteFooter from "@/components/site-footer";
-import { api } from "@/convex/_generated/api";
-import { blogPosts, getBlogPostBySlug } from "@/lib/blog";
 import {
   getBlogCategory,
   isBlogCategorySlug,
 } from "@/lib/blog-categories";
 import {
-  convexToDisplay,
   postHref,
   resolveImageSrc,
-  staticToDisplay,
   type DisplayBlogPost,
 } from "@/lib/blog-display";
 import { CONTACT_EMAIL, products, whatsAppHref } from "@/lib/products";
@@ -30,7 +24,7 @@ import { venteProductPath } from "@/lib/routes";
 import { blogClusterSupportLinks } from "@/lib/blog-seo-links";
 import { extractFaqsFromHtml } from "@/lib/markdown";
 import { consolidatedBlogPath } from "@/lib/blog-content-updates";
-import { loadBlogCatalog } from "@/lib/blog-catalog";
+import { loadBlogCatalog, loadBlogPost } from "@/lib/blog-catalog";
 import { readingSlugs } from "@/lib/blog-reading";
 import { BlogPostCard } from "@/components/blog-post-card";
 import { TrackedWhatsAppLink } from "@/components/tracked-whatsapp-link";
@@ -49,25 +43,10 @@ export const dynamicParams = true;
 export const revalidate = 60;
 
 export async function generateStaticParams() {
-  return blogPosts.map((post) => {
-    const display = staticToDisplay(post);
-    return { category: display.categorySlug, slug: post.slug };
-  });
+  return (await loadBlogCatalog()).map((post) => ({ category: post.categorySlug, slug: post.slug }));
 }
 
-const loadDisplayPost = cache(async (slug: string): Promise<DisplayBlogPost | null> => {
-  try {
-    const imported = await fetchQuery(api.blogArticles.getPublishedBySlug, {
-      slug,
-    });
-    if (imported) return convexToDisplay(imported);
-  } catch {
-    // Convex unavailable at build time — fall back to static posts.
-  }
-
-  const staticPost = getBlogPostBySlug(slug);
-  return staticPost ? staticToDisplay(staticPost) : null;
-});
+const loadDisplayPost = loadBlogPost;
 
 export async function generateMetadata({
   params,

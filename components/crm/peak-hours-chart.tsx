@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery } from "convex/react";
+import { useQuerySnapshot } from "@/hooks/use-query-snapshot";
+import { QuerySnapshotStatus } from "@/components/crm/query-snapshot-status";
 import { format, subDays } from "date-fns";
 import { Clock3 } from "lucide-react";
 import {
@@ -28,10 +29,12 @@ export function PeakHoursChart({ enabled }: { enabled: boolean }) {
   );
   const [endDate, setEndDate] = useState(todayIso);
 
-  const data = useQuery(
+  const snapshot = useQuerySnapshot(
     api.statistics.peakHours,
     enabled ? { startDate, endDate } : "skip"
   );
+
+  const data = snapshot.data;
 
   const chartData = useMemo(() => data?.buckets ?? [], [data]);
   const hasData = chartData.some((row) => row.visitors > 0);
@@ -43,6 +46,7 @@ export function PeakHoursChart({ enabled }: { enabled: boolean }) {
 
   return (
     <Card className="mb-6 p-5">
+      <QuerySnapshotStatus {...snapshot} />
       <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -88,7 +92,7 @@ export function PeakHoursChart({ enabled }: { enabled: boolean }) {
       <div className="h-72">
         {data === undefined ? (
           <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            Chargement du graphique…
+            {snapshot.error ? "Historique indisponible." : "Chargement du graphique…"}
           </p>
         ) : !hasData ? (
           <p className="flex h-full items-center justify-center text-sm text-muted-foreground">

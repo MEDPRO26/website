@@ -4,6 +4,7 @@ import type { MutationCtx } from "./_generated/server";
 import { getStaffProfile } from "./lib/authz";
 import type { Doc } from "./_generated/dataModel";
 import { visitorDeviceValidator } from "./validators";
+import { missingVisitorMetadata } from "../lib/presence-policy";
 
 const ADMIN_ROLES = new Set(["super_admin", "admin", "assistant"]);
 const SITE_TIMEZONE = "Africa/Casablanca";
@@ -41,17 +42,8 @@ async function recordVisitorDailySession(
   };
 
   if (existing) {
-    await ctx.db.patch(existing._id, {
-      lastSeenAt: now,
-      ...(!existing.city && meta?.city ? { city: meta.city } : {}),
-      ...(!existing.country && meta?.country ? { country: meta.country } : {}),
-      ...(!existing.countryCode && meta?.countryCode
-        ? { countryCode: meta.countryCode }
-        : {}),
-      ...(!existing.deviceType && meta?.deviceType
-        ? { deviceType: meta.deviceType }
-        : {}),
-    });
+    const patch = missingVisitorMetadata(existing, meta);
+    if (Object.keys(patch).length > 0) await ctx.db.patch(existing._id, patch);
     return;
   }
 
@@ -95,6 +87,7 @@ async function resolvePresenceProfile(
 
 /** Heartbeat for any site visitor; authenticated users are classified server-side. */
 export const heartbeat = mutation({
+  returns: v.id("presenceSessions"),
   args: {
     sessionKey: v.string(),
     path: v.optional(v.string()),

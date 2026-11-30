@@ -1,5 +1,3 @@
-import { fetchQuery } from "convex/nextjs";
-import { api } from "@/convex/_generated/api";
 import { isCrmHostname } from "@/lib/hosts";
 import {
   getBlogSitemapEntries,
@@ -8,7 +6,7 @@ import {
   type SitemapId,
 } from "@/lib/sitemap-builders";
 import { buildUrlsetXml, SITEMAP_XML_HEADERS } from "@/lib/sitemap-xml";
-import { convexToDisplay } from "@/lib/blog-display";
+import { loadBlogCatalog } from "@/lib/blog-catalog";
 
 export function createSitemapSectionHandler(id: SitemapId) {
   return async function GET(request: Request) {
@@ -22,14 +20,7 @@ export function createSitemapSectionHandler(id: SitemapId) {
     let entries = getSitemapEntries(id);
 
     if (id === "blog") {
-      let convexPosts: ReturnType<typeof convexToDisplay>[] = [];
-      try {
-        const rows = await fetchQuery(api.blogArticles.listPublished, {});
-        convexPosts = rows.map(convexToDisplay);
-      } catch {
-        // Convex unavailable — keep static blog URLs only.
-      }
-      entries = getBlogSitemapEntries(convexPosts);
+      entries = getBlogSitemapEntries(await loadBlogCatalog());
     }
 
     const xml = buildUrlsetXml(

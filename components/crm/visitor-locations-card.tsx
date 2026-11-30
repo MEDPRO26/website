@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useQuery } from "convex/react";
+import { useState } from "react";
+import { useQuerySnapshot } from "@/hooks/use-query-snapshot";
+import { QuerySnapshotStatus } from "@/components/crm/query-snapshot-status";
 import { format, subDays } from "date-fns";
 import { MapPin } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -18,17 +19,16 @@ export function VisitorLocationsCard({ enabled }: { enabled: boolean }) {
   );
   const [endDate, setEndDate] = useState(todayIso);
 
-  useEffect(() => {
-    setEndDate(todayIso());
-  }, []);
-
-  const locations = useQuery(
+  const snapshot = useQuerySnapshot(
     api.statistics.visitorLocations,
     enabled ? { startDate, endDate } : "skip"
   );
 
+  const locations = snapshot.data;
+
   return (
     <Card className="mb-6 p-5">
+      <QuerySnapshotStatus {...snapshot} />
       <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -62,9 +62,9 @@ export function VisitorLocationsCard({ enabled }: { enabled: boolean }) {
         </div>
       </div>
 
-      {locations === undefined ? (
+      {locations === undefined && !snapshot.error ? (
         <p className="text-sm text-muted-foreground">Chargement des localisations…</p>
-      ) : (
+      ) : locations ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-border/60 p-4">
             <h3 className="mb-3 text-sm font-semibold">Maroc par ville</h3>
@@ -112,7 +112,7 @@ export function VisitorLocationsCard({ enabled }: { enabled: boolean }) {
             )}
           </div>
         </div>
-      )}
+      ) : null}
     </Card>
   );
 }
