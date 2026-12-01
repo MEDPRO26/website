@@ -43,6 +43,7 @@ export type SupplierFormValues = {
   servicesText: string;
   notes: string;
   verified: boolean;
+  monthlyFeeMad: string;
 };
 
 const EMPTY_INVITE = {
@@ -63,6 +64,7 @@ function emptyEdit(partnerKind: SupplierPartnerKind): SupplierFormValues {
     servicesText: "",
     notes: "",
     verified: false,
+    monthlyFeeMad: "",
   };
 }
 
@@ -86,6 +88,8 @@ function supplierToForm(supplier: Doc<"suppliers">): SupplierFormValues {
     servicesText: supplier.services.join(", "),
     notes: supplier.notes ?? "",
     verified: supplier.verified,
+    monthlyFeeMad:
+      supplier.monthlyFeeMad != null ? String(supplier.monthlyFeeMad) : "",
   };
 }
 
@@ -176,6 +180,11 @@ export function SupplierFormDialog({
       whatsapp: editForm.whatsapp.trim() || undefined,
       email: editForm.email.trim() || undefined,
       commissionPct: supplier.commissionPct,
+      monthlyFeeMad: isSoins
+        ? undefined
+        : editForm.monthlyFeeMad.trim() === ""
+          ? 0
+          : Number(editForm.monthlyFeeMad) || 0,
       items: parseLines(editForm.itemsText),
       services: parseLines(editForm.servicesText),
       notes: editForm.notes.trim() || undefined,
@@ -237,7 +246,7 @@ export function SupplierFormDialog({
             <p className="text-sm text-muted-foreground">
               {isSoins
                 ? "Saisissez l'email du prestataire (infirmier, kiné, aide à domicile…). Il recevra un lien pour créer son mot de passe et compléter sa fiche."
-                : "Saisissez l'email du partenaire. Il recevra un lien pour créer son mot de passe et compléter sa fiche (nom, téléphone, matériels…). La commission sera déclarée par le fournisseur à chaque devis."}
+                : "Saisissez l'email du partenaire. Il recevra un lien pour créer son mot de passe et compléter sa fiche (nom, téléphone, matériels…). Pour la location, S2MBO est payé via un abonnement mensuel (configuré sur la fiche)."}
             </p>
             <div>
               <Label>Email *</Label>
@@ -387,6 +396,28 @@ export function SupplierFormDialog({
                 }
               />
             </div>
+            {!isSoins ? (
+              <div className="sm:col-span-2">
+                <Label>Abonnement mensuel S2MBO (MAD)</Label>
+                <Input
+                  className="mt-1.5"
+                  type="number"
+                  min={0}
+                  value={editForm.monthlyFeeMad}
+                  onChange={(e) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      monthlyFeeMad: e.target.value,
+                    }))
+                  }
+                  placeholder="Ex. 500"
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Forfait mensuel pour la location matériel (remplace la commission
+                  par commande).
+                </p>
+              </div>
+            ) : null}
             <div className="sm:col-span-2">
               <Label>Notes internes</Label>
               <Textarea

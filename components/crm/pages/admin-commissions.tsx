@@ -36,7 +36,7 @@ export function AdminCommissionsPage() {
     <div>
       <PageHeader
         title="Commissions"
-        description="Suivi des commissions déclarées par les fournisseurs."
+        description="Commissions par commande (soins). La location matériel utilise l'abonnement mensuel sur la fiche fournisseur."
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Tag, StatusBadge } from "@/components/dashboard/status-badge";
 import { SupplierFormDialog } from "@/components/crm/supplier-form-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -27,11 +29,14 @@ import {
   IdCard,
   ExternalLink,
   FileText,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAdminSession } from "@/hooks/use-admin-session";
+import { COMMISSION_PAYMENT_METHODS } from "@/lib/crm/commission-payment";
+import { formatMad } from "@/lib/crm/pricing";
 import { supplierIsAideSoignant } from "@/lib/supplier-activity-types";
 
 type AdminSupplierDetailPageProps = {
@@ -219,8 +224,16 @@ export function AdminSupplierDetailPage({
                 <p className="text-[11px] text-muted-foreground">Réponse</p>
               </div>
               <div>
-                <p className="text-lg font-semibold">MAD</p>
-                <p className="text-[11px] text-muted-foreground">Commission / devis</p>
+                <p className="text-lg font-semibold">
+                  {isSoins
+                    ? "MAD"
+                    : s.monthlyFeeMad
+                      ? `${s.monthlyFeeMad}`
+                      : "—"}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {isSoins ? "Commission / devis" : "Abonnement / mois"}
+                </p>
               </div>
             </div>
           </Card>
@@ -468,15 +481,20 @@ export function AdminSupplierDetailPage({
             </div>
           </Card>
 
-          <Card className="p-5">
-            <h3 className="mb-3 text-sm font-semibold">Commission S2MBO</h3>
-            <div className="rounded-lg border border-border p-4 text-sm">
-              <p className="text-muted-foreground">
-                Le fournisseur déclare la commission (MAD) à chaque devis. Le client
-                paie le prix des prestations ; la commission est réglée séparément.
-              </p>
-            </div>
-          </Card>
+          {isSoins ? (
+            <Card className="p-5">
+              <h3 className="mb-3 text-sm font-semibold">Commission S2MBO</h3>
+              <div className="rounded-lg border border-border p-4 text-sm">
+                <p className="text-muted-foreground">
+                  Le prestataire déclare la commission (MAD) à chaque devis. Le
+                  client paie le prix des prestations ; la commission est réglée
+                  séparément.
+                </p>
+              </div>
+            </Card>
+          ) : (
+            <SupplierMonthlyFeeCard supplierId={s._id} />
+          )}
 
           <Card className="p-5">
             <div className="mb-3 flex items-center justify-between">
@@ -537,5 +555,203 @@ export function AdminSupplierDetailPage({
         partnerKind={partnerKind}
       />
     </div>
+  );
+}
+
+function SupplierMonthlyFeeCard({
+  supplierId,
+}: {
+  supplierId: Id<"suppliers">;
+}) {
+  const { canQueryAdmin } = useAdminSession();
+  const supplier = useQuery(
+    api.suppliers.get,
+    canQueryAdmin ? { id: supplierId } : "skip"
+  );
+  const payments = useQuery(
+    api.suppliers.listMonthlyFeePayments,
+    canQueryAdmin ? { supplierId } : "skip"
+  );
+  const setMonthlyFee = useMutation(api.suppliers.setMonthlyFee);
+  const recordPayment = useMutation(api.suppliers.recordMonthlyFeePayment);
+
+  const [feeInput, setFeeInput] = useState("");
+  const [paymentMethod, setPaymentMethod] =
+    useState<(typeof COMMISSION_PAYMENT_METHODS)[number]["value"]>(
+      "virement_bancaire"
+    );
+  const [savingFee, setSavingFee] = useState(false);
+  const [recording, setRecording] = useState(false);
+
+  const s = supplier?.supplier;
+
+  useEffect(() => {
+    if (s) {
+      setFeeInput(s.monthlyFeeMad != null ? String(s.monthlyFeeMad) : "");
+    }
+  }, [s?._id, s?.monthlyFeeMad]);
+
+  if (!s) {
+    return (
+      <Card className="p-5">
+        <p className="text-sm text-muted-foreground">Chargement…</p>
+      </Card>
+    );
+  }
+
+  const paidUntil = s.monthlyFeePaidUntil ?? null;
+  const isPaid = paidUntil != null && paidUntil >= Date.now();
+
+  const handleSaveFee = async () => {
+    const amount = Number(feeInput);
+    if (Number.isNaN(amount) || amount < 0) {
+      toast.error("Indiquez un montant mensuel valide.");
+      return;
+    }
+    setSavingFee(true);
+    try {
+      await setMonthlyFee({ id: supplierId, monthlyFeeMad: amount });
+      toast.success("Abonnement mensuel mis à jour.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Impossible d'enregistrer."
+      );
+    } finally {
+      setSavingFee(false);
+    }
+  };
+
+  const handleRecordPayment = async () => {
+    setRecording(true);
+    try {
+      await recordPayment({
+        supplierId,
+        paymentMethod,
+      });
+      toast.success("Paiement mensuel enregistré.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Impossible d'enregistrer le paiement."
+      );
+    } finally {
+      setRecording(false);
+    }
+  };
+
+  return (
+    <Card className="p-5">
+      <h3 className="mb-3 text-sm font-semibold">Abonnement mensuel S2MBO</h3>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Location matériel — le fournisseur reverse un forfait mensuel à S2MBO
+        (pas de commission par commande).
+      </p>
+
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div className="min-w-[140px] flex-1">
+          <Label className="text-xs">Montant mensuel (MAD)</Label>
+          <Input
+            type="number"
+            min={0}
+            className="mt-1.5"
+            value={feeInput}
+            onChange={(e) => setFeeInput(e.target.value)}
+            placeholder="Ex. 500"
+          />
+        </div>
+        <Button
+          size="sm"
+          disabled={savingFee}
+          onClick={() => void handleSaveFee()}
+        >
+          {savingFee ? <Loader2 className="size-4 animate-spin" /> : null}
+          Enregistrer
+        </Button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Statut :</span>
+        {!s.monthlyFeeMad ? (
+          <Tag tone="neutral">Non configuré</Tag>
+        ) : isPaid ? (
+          <Tag tone="success">
+            À jour jusqu&apos;au{" "}
+            {new Date(paidUntil!).toLocaleDateString("fr-FR")}
+          </Tag>
+        ) : (
+          <Tag tone="warning">Échu / à encaisser</Tag>
+        )}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-border p-3">
+        <div className="min-w-[180px] flex-1">
+          <Label className="text-xs">Enregistrer un paiement</Label>
+          <Select
+            value={paymentMethod}
+            onValueChange={(value) =>
+              setPaymentMethod(
+                value as (typeof COMMISSION_PAYMENT_METHODS)[number]["value"]
+              )
+            }
+          >
+            <SelectTrigger className="mt-1.5">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COMMISSION_PAYMENT_METHODS.map((method) => (
+                <SelectItem key={method.value} value={method.value}>
+                  {method.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={recording || !(s.monthlyFeeMad && s.monthlyFeeMad > 0)}
+          onClick={() => void handleRecordPayment()}
+        >
+          {recording ? <Loader2 className="size-4 animate-spin" /> : null}
+          Marquer payé (+30 j)
+        </Button>
+      </div>
+
+      {payments && payments.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th className="py-2 font-medium">Période</th>
+                <th className="py-2 text-right font-medium">Montant</th>
+                <th className="py-2 font-medium">Payé le</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.slice(0, 8).map((payment) => (
+                <tr
+                  key={payment._id}
+                  className="border-b border-border last:border-0"
+                >
+                  <td className="py-2 text-xs text-muted-foreground">
+                    {new Date(payment.periodStart).toLocaleDateString("fr-FR")} →{" "}
+                    {new Date(payment.periodEnd).toLocaleDateString("fr-FR")}
+                  </td>
+                  <td className="py-2 text-right font-medium">
+                    {formatMad(payment.amount)}
+                  </td>
+                  <td className="py-2 text-xs text-muted-foreground">
+                    {new Date(payment.paidAt).toLocaleDateString("fr-FR")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Aucun paiement enregistré.
+        </p>
+      )}
+    </Card>
   );
 }

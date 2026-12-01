@@ -6,7 +6,10 @@ import { requireAdminPermission, requireAdminStaff } from "./lib/authz";
 import { logAudit } from "./lib/auditLog";
 import { normalizePhone } from "./lib/refs";
 import { createSupplierInvite } from "./supplierInvitations";
-import { supplierStatusValidator } from "./validators";
+import {
+  commissionPaymentMethodValidator,
+  supplierStatusValidator,
+} from "./validators";
 import {
   resolveSupplierPartnerKind,
   supplierMatchesPartnerKind,
@@ -24,6 +27,7 @@ const supplierInput = {
   whatsapp: v.optional(v.string()),
   email: v.optional(v.string()),
   commissionPct: v.number(),
+  monthlyFeeMad: v.optional(v.number()),
   items: v.optional(v.array(v.string())),
   services: v.optional(v.array(v.string())),
   notes: v.optional(v.string()),
@@ -189,6 +193,10 @@ export const create = mutation({
       status: "actif",
       verified: args.verified ?? false,
       commissionPct: args.commissionPct,
+      monthlyFeeMad:
+        args.monthlyFeeMad !== undefined
+          ? Math.max(0, args.monthlyFeeMad)
+          : undefined,
       items: args.items ?? [],
       services: args.services ?? [],
       notes: args.notes?.trim() || undefined,
@@ -334,6 +342,10 @@ export const update = mutation({
       status: args.status ?? supplier.status,
       verified: args.verified ?? supplier.verified,
       commissionPct: args.commissionPct,
+      monthlyFeeMad:
+        args.monthlyFeeMad !== undefined
+          ? Math.max(0, args.monthlyFeeMad)
+          : supplier.monthlyFeeMad,
       items: args.items ?? [],
       services: args.services ?? [],
       notes: args.notes?.trim() || undefined,
@@ -414,6 +426,14 @@ async function deleteSupplierRecord(ctx: MutationCtx, supplierId: Id<"suppliers"
     .collect();
   for (const staff of staffRows) {
     await ctx.db.delete(staff._id);
+  }
+
+  const monthlyPayments = await ctx.db
+    .query("supplierMonthlyFeePayments")
+    .withIndex("by_supplierId", (q) => q.eq("supplierId", supplierId))
+    .collect();
+  for (const payment of monthlyPayments) {
+    await ctx.db.delete(payment._id);
   }
 
   const quotes = await ctx.db
@@ -574,6 +594,116 @@ async function seedDemoSuppliersImpl(ctx: MutationCtx) {
 export const seedDemo = internalMutation({
   args: {},
   handler: async (ctx) => seedDemoSuppliersImpl(ctx),
+});
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Set the monthly S2MBO fee for a location matériel fournisseur. */
+export const setMonthlyFee = mutation({
+  args: {
+    id: v.id("suppliers"),
+    monthlyFeeMad: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const staff = await requireAdminPermission(ctx, "suppliers.update");
+    const supplier = await ctx.db.get(args.id);
+    if (!supplier) {
+      throw new Error("Fournisseur introuvable.");
+    }
+    if (args.monthlyFeeMad < 0) {
+      throw new Error("Le montant mensuel doit être positif.");
+    }
+
+    await ctx.db.patch(args.id, {
+      monthlyFeeMad: args.monthlyFeeMad,
+      updatedAt: Date.now(),
+    });
+
+    await logAudit(ctx, {
+      actorStaffId: staff._id,
+      actorName: staff.name,
+      action: "update",
+      entityType: "supplier",
+      entityId: args.id,
+      entityLabel: supplier.name,
+      toValue: `Abonnement mensuel S2MBO: ${args.monthlyFeeMad} MAD`,
+    });
+  },
+});
+
+/** Record a monthly S2MBO fee payment for a location matériel fournisseur. */
+export const recordMonthlyFeePayment = mutation({
+  args: {
+    supplierId: v.id("suppliers"),
+    amount: v.optional(v.number()),
+    periodDays: v.optional(v.number()),
+    paymentMethod: commissionPaymentMethodValidator,
+    receiptStorageId: v.optional(v.id("_storage")),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const staff = await requireAdminPermission(ctx, "suppliers.update");
+    const supplier = await ctx.db.get(args.supplierId);
+    if (!supplier) {
+      throw new Error("Fournisseur introuvable.");
+    }
+
+    const amount = args.amount ?? supplier.monthlyFeeMad ?? 0;
+    if (amount <= 0) {
+      throw new Error("Configurez d'abord le montant mensuel S2MBO.");
+    }
+
+    const periodDays = args.periodDays ?? 30;
+    const now = Date.now();
+    const base =
+      supplier.monthlyFeePaidUntil && supplier.monthlyFeePaidUntil > now
+        ? supplier.monthlyFeePaidUntil
+        : now;
+    const periodStart = base;
+    const periodEnd = base + periodDays * MS_PER_DAY;
+
+    await ctx.db.insert("supplierMonthlyFeePayments", {
+      supplierId: args.supplierId,
+      amount,
+      periodStart,
+      periodEnd,
+      paidAt: now,
+      paymentMethod: args.paymentMethod,
+      receiptStorageId: args.receiptStorageId,
+      note: args.note?.trim() || undefined,
+      recordedByStaffId: staff._id,
+      createdAt: now,
+    });
+
+    await ctx.db.patch(args.supplierId, {
+      monthlyFeePaidUntil: periodEnd,
+      updatedAt: now,
+    });
+
+    await logAudit(ctx, {
+      actorStaffId: staff._id,
+      actorName: staff.name,
+      action: "update",
+      entityType: "supplier",
+      entityId: args.supplierId,
+      entityLabel: supplier.name,
+      toValue: `Paiement abonnement mensuel: ${amount} MAD jusqu'au ${new Date(periodEnd).toLocaleDateString("fr-MA")}`,
+    });
+
+    return { periodEnd };
+  },
+});
+
+export const listMonthlyFeePayments = query({
+  args: { supplierId: v.id("suppliers") },
+  handler: async (ctx, args) => {
+    await requireAdminPermission(ctx, "suppliers.view");
+    const payments = await ctx.db
+      .query("supplierMonthlyFeePayments")
+      .withIndex("by_supplierId", (q) => q.eq("supplierId", args.supplierId))
+      .collect();
+    return payments.sort((a, b) => b.paidAt - a.paidAt);
+  },
 });
 
 /** Dev/admin cleanup — removes supplier and related records so email can be re-invited. */
