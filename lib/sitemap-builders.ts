@@ -1,4 +1,6 @@
 import { SITE_URL_DEFAULT } from "@/lib/brand";
+import { publicContentModifiedAt } from "@/lib/public-content-dates";
+import { getLocationRentalProducts } from "@/lib/location-rental-products";
 import { activeCities } from "@/lib/cities";
 import { getAllCareServicePageParams } from "@/lib/care-services";
 import { blogPosts } from "@/lib/blog";
@@ -16,6 +18,8 @@ import {
 import { NATIONAL_PILLAR_PATHS } from "@/lib/national-pillars";
 import {
   hubCityPath,
+  locationCityPath,
+  locationRentalProductPath,
   nationalProductPath,
   venteCategoryPath,
   venteCityPath,
@@ -56,7 +60,6 @@ function pagesEntries(): SitemapEntry[] {
     ).map((path) => ({ path, priority: 0.95 })),
     { path: "/services", priority: 0.9 },
     { path: "/contact", priority: 0.9 },
-    { path: "/llms.txt", priority: 0.4 },
     { path: "/blog", priority: 0.9 },
     ...legalPages.map((page) => ({ path: page.href, priority: 0.3 })),
     ...activeCities.map((city) => ({
@@ -80,6 +83,7 @@ function catalogEntries(): SitemapEntry[] {
     })),
     ...citySlugs.flatMap((citySlug) => [
       { path: venteCityPath(citySlug), priority: 0.95 },
+      { path: locationCityPath(citySlug), priority: 0.95 },
       ...venteCategoryParams.map((category) => ({
         path: venteCategoryPath(category, citySlug),
         priority: 0.9,
@@ -89,10 +93,12 @@ function catalogEntries(): SitemapEntry[] {
 }
 
 function productsEntries(): SitemapEntry[] {
-  return getAllCityProductParams().map(({ city, slug }) => ({
+  return [...getAllCityProductParams().map(({ city, slug }) => ({
     path: venteProductPath(slug, city),
     priority: 0.85,
-  }));
+  })), ...activeCities.flatMap(city => getLocationRentalProducts().map(product => ({
+    path: locationRentalProductPath(product.slug, city.slug), priority: 0.85,
+  })))];
 }
 
 type BlogSitemapItem = {
@@ -142,7 +148,7 @@ const SITEMAP_BUILDERS: Record<SitemapId, () => SitemapEntry[]> = {
 };
 
 export function getSitemapEntries(id: SitemapId): SitemapEntry[] {
-  return SITEMAP_BUILDERS[id]();
+  return SITEMAP_BUILDERS[id]().map(entry => ({ ...entry, lastModified: entry.lastModified ?? publicContentModifiedAt(entry.path) }));
 }
 
 /** Blog sitemap with static + Convex published posts. */

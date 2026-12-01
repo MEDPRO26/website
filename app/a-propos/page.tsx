@@ -1,3 +1,4 @@
+import { OfficeContactCards } from "@/components/office-contact-cards";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -438,7 +439,7 @@ export default function AboutPage() {
               Besoin d&apos;un devis ou d&apos;un soin ?
             </h2>
             <p className="font-body mx-auto mb-8 max-w-lg text-white/90">
-              Un conseiller {SITE_NAME} vous répond, en général sous 15 minutes.
+              Un conseiller {SITE_NAME} vous recontacte après étude de votre demande.
             </p>
             <div className="flex flex-col justify-center gap-3 sm:flex-row">
               <Link
@@ -492,6 +493,7 @@ export default function AboutPage() {
             </p>
           </div>
         </section>
+        <section className="px-4 py-12 sm:px-6"><div className="mx-auto max-w-7xl"><h2 className="font-heading mb-6 text-2xl font-semibold text-secondary">Nos contacts à Agadir et Casablanca</h2><OfficeContactCards /></div></section>
       </main>
       <SiteFooter />
     </>

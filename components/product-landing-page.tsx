@@ -460,7 +460,7 @@ export default function ProductLandingPage({
                     Demande envoyée !
                   </p>
                   <p className="mt-2 text-on-surface-variant">
-                    Nous vous recontactons sous 15 minutes.
+                    Nous vous recontactons après vérification de votre demande.
                   </p>
                 </div>
               ) : (

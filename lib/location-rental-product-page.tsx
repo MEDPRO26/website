@@ -26,7 +26,6 @@ import {
   breadcrumbSchema,
   buildGraph,
   faqSchema,
-  productSchema,
   webPageSchema,
 } from "@/lib/schema";
 
@@ -115,7 +114,6 @@ export function createLocationProductPage(citySlug: CitySlug) {
         },
         { name: crumbLabel, item: path },
       ]),
-      productSchema(localized, path),
       faqSchema(faqs, path)
     );
 

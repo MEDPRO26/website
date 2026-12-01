@@ -1,3 +1,5 @@
+import { getDoctorServiceContent } from "@/lib/doctor-service-content";
+import { careServiceMeta } from "@/lib/public-page-seo";
 import { activeCities, getCityBySlug, type CitySlug } from "@/lib/cities";
 import {
   getCareServiceSeoProfile,
@@ -62,7 +64,7 @@ export const careServices: CareService[] = [
       },
       {
         question: `Quel est le délai pour une première séance à ${city} ?`,
-        answer: `Selon disponibilité du professionnel partenaire, une première séance peut être organisée sous 24 à 48 h à ${city} et environs.`,
+        answer: `Une première séance à ${city} et environs dépend du professionnel disponible et de votre adresse. Un créneau est proposé après vérification.`,
       },
     ],
     keywords: (city) => [
@@ -70,7 +72,7 @@ export const careServices: CareService[] = [
       `kiné à domicile ${city}`,
       `rééducation à domicile ${city}`,
     ],
-    badge: "Disponible",
+    badge: "Sur demande",
   },
   {
     slug: "soins-infirmiers-a-domicile",
@@ -88,7 +90,7 @@ export const careServices: CareService[] = [
     features: [
       "Soins post-opératoires",
       "Prise de sang",
-      "Surveillance 24h/7j",
+      "Suivi selon le besoin",
     ],
     faqs: (city) => [
       {
@@ -105,7 +107,7 @@ export const careServices: CareService[] = [
       `soins infirmiers à domicile ${city}`,
       `infirmière à domicile ${city}`,
     ],
-    badge: "Disponible",
+    badge: "Sur demande",
   },
   {
     slug: "medecin-a-domicile",
@@ -139,7 +141,7 @@ export const careServices: CareService[] = [
       `médecin à domicile ${city}`,
       `consultation médicale à domicile ${city}`,
     ],
-    badge: "Disponible",
+    badge: "Sur demande",
   },
   {
     slug: "aide-soignant-a-domicile",
@@ -174,7 +176,7 @@ export const careServices: CareService[] = [
       `aide à domicile ${city}`,
       `garde-malade ${city}`,
     ],
-    badge: "Disponible",
+    badge: "Sur demande",
   },
   {
     slug: "ambulance-maroc",
@@ -209,7 +211,7 @@ export const careServices: CareService[] = [
       `transport médical ${city}`,
       `ambulance Maroc ${city}`,
     ],
-    badge: "Disponible",
+    badge: "Sur demande",
   },
 ];
 
@@ -309,22 +311,23 @@ export function getCareServicePageContent(
     service.images.alt
   );
 
+  const doctor = serviceSlug === "medecin-a-domicile" ? getDoctorServiceContent(citySlug) : null;
+  const metadata = careServiceMeta(serviceSlug, citySlug);
+
   return {
     serviceSlug,
     citySlug,
     path: careServiceCityPath(serviceSlug, citySlug),
     h1: `${service.title} à ${cityName}`,
-    metaTitle: normalizePublicDash(
-      `${service.title} à ${cityName} | SOS Santé`
-    ),
-    metaDescription: `${resolvedSeo.seoIntro.slice(0, 155)}…`,
+    metaTitle: normalizePublicDash(metadata.title),
+    metaDescription: metadata.description,
     keywords: service.keywords(cityName),
     icon: service.icon,
     formLabel: service.formLabel,
-    intro: resolvedSeo.heroSubheadline,
+    intro: (doctor?.seo ?? resolvedSeo).heroSubheadline,
     description: service.description(cityName),
     features: service.features,
-    faqs: cityVariant?.extendedFaqs ?? seo.extendedFaqs(cityName),
+    faqs: doctor?.faqs ?? cityVariant?.extendedFaqs ?? seo.extendedFaqs(cityName),
     badge: service.badge,
     cityName,
     brandName: city.brandName,
@@ -342,7 +345,7 @@ export function getCareServicePageContent(
         title: `${s.title} à ${cityName}`,
         href: careServiceCityPath(s.slug, citySlug),
       })),
-    seo: resolvedSeo,
+    seo: doctor?.seo ?? resolvedSeo,
     images: {
       hero: cityImages.hero,
       section: cityImages.bentoMain,

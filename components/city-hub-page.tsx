@@ -1,3 +1,4 @@
+import CityPracticalDetails from "@/components/city-practical-details";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -67,7 +68,6 @@ type CityHubPageProps = {
 };
 
 export function buildCityHubMetadata(citySlug: CitySlug): Metadata {
-  const city = getCityBySlug(citySlug)!;
   const content = getCityHubContent(citySlug);
   const path = hubCityPath(citySlug);
 
@@ -698,9 +698,11 @@ export default function CityHubPage({ citySlug }: CityHubPageProps) {
           </div>
         </section>
 
+        <CityPracticalDetails citySlug={citySlug} />
+
         <QuoteRequestSection
           title={`Besoin d'un devis à ${city.name} ?`}
-          description={`Contactez ${content.badgeLabel} pour la vente, la location ou l'aide à domicile. Nos experts vous répondent en moins de 15 minutes pour organiser la livraison de votre matériel médical.`}
+          description={`Contactez ${content.badgeLabel} pour la vente, la location ou l'aide à domicile. Notre équipe vérifie la disponibilité et les conditions de livraison avant de confirmer votre devis.`}
           whatsappHref={cityWhatsAppHref(city, whatsappText, "materiel")}
           whatsappPlacement="city_hub"
           whatsappLabel={`Hub ${city.name}`}

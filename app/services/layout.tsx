@@ -1,39 +1,25 @@
+import { HOMEPAGE_OG_IMAGE, HOMEPAGE_OG_ALT } from "@/lib/brand";
+import { SERVICES_SEO } from "@/lib/public-page-seo";
 import type { Metadata } from "next";
 
-const title = "Soins et aide à domicile à Agadir | SOS Santé";
-const description =
-  "SOS Santé vous met en relation avec des kinésithérapeutes, infirmiers, médecins, aide-soignants et transport médical pour des soins à domicile à Agadir, Rabat et au Maroc.";
-
 export const metadata: Metadata = {
-  title,
-  description,
-  alternates: {
-    canonical: "/services",
-    languages: {
-      "fr-MA": "/services",
-      "x-default": "/services",
-    },
-  },
+  title: SERVICES_SEO.title,
+  description: SERVICES_SEO.description,
+  alternates: { canonical: "/services" },
   openGraph: {
     type: "website",
-    locale: "fr_MA",
+    images: [{ url: HOMEPAGE_OG_IMAGE, alt: HOMEPAGE_OG_ALT }],
+    title: SERVICES_SEO.title,
+    description: SERVICES_SEO.description,
     url: "/services",
-    title,
-    description,
-    images: [
-      {
-        url: "/services/soins-domicile.webp",
-        width: 1200,
-        height: 630,
-        alt: "Professionnel de santé accompagnant une personne âgée à domicile",
-      },
-    ],
+    locale: "fr_MA",
+    siteName: "SOS Santé",
   },
   twitter: {
     card: "summary_large_image",
-    title,
-    description,
-    images: ["/services/soins-domicile.webp"],
+    images: [HOMEPAGE_OG_IMAGE],
+    title: SERVICES_SEO.title,
+    description: SERVICES_SEO.description,
   },
 };
 

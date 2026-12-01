@@ -191,7 +191,7 @@ function CtaSection({
           {title}
         </h2>
         <p className="font-body mx-auto mb-8 max-w-xl text-base text-white/90 sm:text-lg">
-          Demandez votre devis gratuit et recevez une réponse sous 15 minutes.
+          Demandez un devis : la disponibilité et les conditions sont confirmées après vérification.
           Notre équipe vous accompagne dans le choix du matériel adapté.
         </p>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
@@ -473,7 +473,7 @@ export function SeoCityPage({
                     name="check_circle"
                     className="text-status-success"
                   />
-                  Disponible 24h/7j
+                  Disponibilité à confirmer
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <MaterialIcon

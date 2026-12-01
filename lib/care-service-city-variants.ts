@@ -145,7 +145,7 @@ const rabatVariants: Record<string, CareServiceCityContentVariant> = {
       {
         question: "Intervenez-vous le week-end à Rabat ?",
         answer:
-          "Oui, selon les disponibilités des kinésithérapeutes partenaires. La coordination SOS Santé reste joignable 7j/7 pour organiser ou reprogrammer une séance.",
+          "Oui, selon les disponibilités des kinésithérapeutes partenaires. Contactez la coordination SOS Santé pour organiser ou reprogrammer une séance selon disponibilité.",
       },
       {
         question: "Comment sont fixés les tarifs à Rabat ?",
@@ -302,7 +302,7 @@ const rabatVariants: Record<string, CareServiceCityContentVariant> = {
       {
         question: "Quel délai pour un passage infirmier urgent à Rabat ?",
         answer:
-          "Nous visons une mise en relation sous 2 à 4 heures selon disponibilité. Pour un suivi planifié, comptez 24 à 48 h.",
+          "Le délai dépend du professionnel disponible, de votre adresse et du soin demandé. Un créneau vous est proposé après vérification.",
       },
       {
         question: "Proposez-vous une garde infirmière de nuit ?",

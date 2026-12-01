@@ -2,7 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 export type HeroGalleryImage = {
   src: string;
@@ -47,7 +53,9 @@ function ScrollHint({ overlay = false }: { overlay?: boolean }) {
       }`}
       aria-hidden="true"
     >
-      <div className={`relative overflow-hidden ${overlay ? "h-9 w-5" : "h-12 w-6"}`}>
+      <div
+        className={`relative overflow-hidden ${overlay ? "h-9 w-5" : "h-12 w-6"}`}
+      >
         {[0, 1, 2].map((i) => (
           <MaterialIcon
             key={i}
@@ -230,10 +238,7 @@ export default function HeroScrollSection({
   }, [isDesktop, images.length]);
 
   useEffect(() => {
-    if (!isDesktop) {
-      setProgress(0);
-      return;
-    }
+    if (!isDesktop) return;
 
     const updateProgress = () => {
       const track = trackRef.current;
@@ -250,11 +255,12 @@ export default function HeroScrollSection({
       setProgress(scrolled / scrollable);
     };
 
-    updateProgress();
+    const initialFrame = window.requestAnimationFrame(updateProgress);
     window.addEventListener("scroll", updateProgress, { passive: true });
     window.addEventListener("resize", updateProgress);
 
     return () => {
+      window.cancelAnimationFrame(initialFrame);
       window.removeEventListener("scroll", updateProgress);
       window.removeEventListener("resize", updateProgress);
     };
@@ -262,57 +268,45 @@ export default function HeroScrollSection({
 
   const activeIndex = Math.min(
     images.length - 1,
-    Math.floor(progress * images.length)
+    Math.floor(progress * images.length),
   );
 
   return (
     <div
       ref={trackRef}
       id="accueil"
-      className="relative scroll-mt-[var(--site-header-offset,4rem)]"
-      style={isDesktop ? { height: `${scrollHeightVh}vh` } : undefined}
+      className="relative scroll-mt-[var(--site-header-offset,4rem)] lg:h-[var(--hero-track-height)]"
+      style={{ "--hero-track-height": `${scrollHeightVh}vh` } as CSSProperties}
     >
-      {/* Mobile: swipeable carousel */}
-      <div className="px-4 pb-6 pt-[calc(var(--site-header-offset,4rem)+0.5rem)] sm:px-6 lg:hidden">
-        <div id="accueil-hero-gallery">
-          <GalleryFrame
-            images={images}
-            activeIndex={mobileIndex}
-            galleryOverlay={galleryOverlay}
-            className="aspect-[16/10] max-h-[220px] touch-pan-y sm:max-h-[260px]"
-            onTouchStart={handleMobileTouchStart}
-            onTouchEnd={handleMobileTouchEnd}
-          />
-          <GalleryDots
-            images={images}
-            activeIndex={mobileIndex}
-            onSelect={goToMobileSlide}
-          />
-        </div>
-        <div className="mt-6">{children}</div>
-      </div>
-
-      {/* Desktop: sticky scroll-driven gallery */}
-      <div className="sticky top-[var(--site-header-offset,4rem)] hidden h-[calc(100vh-var(--site-header-offset,4rem))] flex-col overflow-hidden lg:flex">
-        <div className="relative flex min-h-0 flex-1 flex-col justify-center px-4 sm:px-6 lg:px-8">
-          <div className="absolute inset-0 -z-10">
+      <div className="relative px-4 pb-6 pt-[calc(var(--site-header-offset,4rem)+0.5rem)] sm:px-6 lg:sticky lg:top-[var(--site-header-offset,4rem)] lg:flex lg:h-[calc(100vh-var(--site-header-offset,4rem))] lg:flex-col lg:overflow-hidden lg:px-8 lg:pb-0 lg:pt-0">
+        <div className="relative flex min-h-0 flex-1 flex-col justify-center">
+          <div
+            className="absolute inset-0 -z-10 hidden lg:block"
+            aria-hidden="true"
+          >
             <div className="absolute -left-[20%] -top-[20%] h-[70%] w-[70%] rounded-full bg-primary/5 blur-[100px]" />
             <div className="absolute -bottom-[10%] -right-[10%] h-[60%] w-[60%] rounded-full bg-secondary/5 blur-[100px]" />
             <div className="absolute left-1/3 top-1/3 h-[40%] w-[40%] rounded-full bg-primary-fixed/20 blur-[80px]" />
           </div>
-
           <div className="relative mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-6 sm:gap-8 lg:grid-cols-2 lg:gap-10">
             <div className="order-2 min-h-0 lg:order-1">{children}</div>
-
-            <div className="order-1 flex flex-col lg:order-2">
+            <div
+              id="accueil-hero-gallery"
+              className="order-1 flex flex-col lg:order-2"
+            >
               <GalleryFrame
                 images={images}
-                activeIndex={activeIndex}
+                activeIndex={isDesktop ? activeIndex : mobileIndex}
                 galleryOverlay={galleryOverlay}
-                className="aspect-[4/3] max-h-[38vh] lg:aspect-square lg:max-h-none"
+                className="aspect-[16/10] max-h-[220px] touch-pan-y sm:max-h-[260px] lg:aspect-square lg:max-h-none"
+                onTouchStart={isDesktop ? undefined : handleMobileTouchStart}
+                onTouchEnd={isDesktop ? undefined : handleMobileTouchEnd}
               />
-              <GalleryDots images={images} activeIndex={activeIndex} />
-
+              <GalleryDots
+                images={images}
+                activeIndex={isDesktop ? activeIndex : mobileIndex}
+                onSelect={isDesktop ? undefined : goToMobileSlide}
+              />
               {activeIndex < images.length - 1 && (
                 <div className="pointer-events-none absolute -bottom-16 left-[51%] z-30 hidden -translate-x-1/2 lg:block">
                   <ScrollHint overlay />

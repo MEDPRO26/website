@@ -106,7 +106,7 @@ export async function BlogSidebar({
           Besoin d&apos;aide ?
         </h2>
         <p className="font-body mb-4 text-sm text-white/90">
-          Un conseiller SOS Santé vous répond en général sous 15 minutes.
+          Un conseiller SOS Santé vérifie votre demande et vous recontacte.
         </p>
         <div className="flex flex-col gap-2">
           <TrackedWhatsAppLink

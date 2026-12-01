@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { HOME_SEO } from "@/lib/public-page-seo";
 import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { BottomNavRoot } from "@/components/bottom-nav-root";
@@ -31,10 +32,7 @@ const siteUrl = (
   process.env.NEXT_PUBLIC_SITE_URL ?? SITE_URL_DEFAULT
 ).replace(/\/$/, "");
 const siteName = SITE_DISPLAY_NAME;
-const title =
-  "Vente, location de matériel médical et soins à domicile";
-const description =
-  "Vente et location de matériel médical au Maroc. Soins et aide à domicile au Maroc : lits, fauteuils, oxygène. Devis rapide.";
+const { title, description } = HOME_SEO;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -126,7 +124,7 @@ export default async function RootLayout({
             {children}
             <BottomNavRoot />
           </ConvexClientProvider>
-          <Analytics />
+          {process.env.VERCEL === "1" ? <Analytics /> : null}
         </body>
       </html>
     </ConvexAuthNextjsServerProvider>

@@ -47,3 +47,6 @@ next-env.d.ts
 sossante-agadir-hub-main/
 AGENTS.md
 CLAUDE.md
+
+# Private local SEO audit exports and browser review artifacts
+/.seo-review/

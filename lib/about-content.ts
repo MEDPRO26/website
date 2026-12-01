@@ -32,7 +32,7 @@ export function aboutCityEntity(cityName: string) {
 }
 
 export function aboutCareEntity(cityName: string) {
-  return `SOS Santé ${cityName} coordonne, depuis ses locaux opérationnels, la mise en relation avec des prestataires partenaires. Nous ne remplaçons pas un cabinet médical ni les urgences officielles.`;
+  return `SOS Santé ${cityName} coordonne, en lien avec les locaux d’Agadir et de Casablanca, la mise en relation avec des prestataires partenaires. Nous ne remplaçons pas un cabinet médical ni les urgences officielles.`;
 }
 
 export const ABOUT_FAQS = [
@@ -54,7 +54,7 @@ export const ABOUT_FAQS = [
   {
     question: "Dans quelles villes SOS Santé intervient-il ?",
     answer:
-      "SOS Santé intervient aujourd'hui à Agadir, Casablanca et Rabat, avec des locaux opérationnels à Agadir et Casablanca. Marrakech et Tanger sont prévues. En cas d'urgence vitale, composez les numéros d'urgence officiels : SOS Santé n'est pas le SAMU.",
+      "SOS Santé dispose de locaux à Agadir et Casablanca. Les demandes pour Rabat, Marrakech, Tanger et d’autres villes sont coordonnées selon la disponibilité du matériel et des partenaires. En cas d'urgence vitale, composez les numéros d'urgence officiels : SOS Santé n'est pas le SAMU.",
   },
   {
     question: "Comment fonctionne une demande chez SOS Santé ?",
@@ -64,7 +64,7 @@ export const ABOUT_FAQS = [
   {
     question: "Comment contacter SOS Santé ?",
     answer:
-      "Par WhatsApp ou téléphone à Agadir (06 07 34 73 28) et Casablanca (06 03 13 58 88), par email à contact@sossante.ma, ou via le formulaire de contact. La coordination est joignable 7j/7.",
+      "Par WhatsApp ou téléphone à Agadir (06 07 34 73 28) et Casablanca (06 03 13 58 88), par email à contact@sossante.ma, ou via le formulaire de contact. Les horaires et la disponibilité sont à confirmer auprès de l’équipe.",
   },
 ] as const;
 
@@ -76,6 +76,6 @@ export const CONTACT_FAQS = [
   {
     question: "Quel est le délai de réponse de SOS Santé ?",
     answer:
-      "En général, un conseiller SOS Santé vous répond sous 15 minutes par WhatsApp, téléphone ou email, 7j/7. Pour une urgence vitale, composez les numéros d'urgence officiels.",
+      "Le délai dépend du moment de la demande et des vérifications nécessaires. Précisez votre ville, le matériel ou le service recherché et votre date souhaitée ; un conseiller vous recontacte. Pour une urgence vitale, composez les numéros d'urgence officiels.",
   },
 ] as const;

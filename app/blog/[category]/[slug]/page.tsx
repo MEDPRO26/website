@@ -189,12 +189,12 @@ export default async function BlogArticlePage({ params }: PageProps) {
         </div>
 
         <section className="px-4 pb-8 sm:px-6 sm:pb-10">
-          <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-            <div>
+          <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="min-w-0">
               <div className="mb-8">
                 <BlogFeaturedImage src={post.image} alt={post.alt} priority />
               </div>
-              <article className="mx-auto max-w-3xl lg:mx-0">
+              <article className="mx-auto min-w-0 max-w-3xl [overflow-wrap:anywhere] lg:mx-0">
                 <BlogArticleBody post={post} />
               </article>
 

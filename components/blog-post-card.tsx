@@ -40,6 +40,10 @@ export function BlogPostCard({ post }: { post: DisplayBlogPost }) {
             {post.category}
           </span>
           <span>{post.readTime}</span>
+          <time dateTime={post.modifiedAt} className="basis-full text-xs">
+            {post.modifiedAt !== post.publishedAt ? "Mis à jour le " : "Publié le "}
+            {new Intl.DateTimeFormat("fr-MA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${post.modifiedAt}T12:00:00Z`))}
+          </time>
         </div>
         <Link href={href}>
           <h2 className="font-heading mb-2 text-lg font-semibold text-primary transition-colors group-hover:text-primary-container sm:text-xl">

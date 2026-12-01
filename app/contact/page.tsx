@@ -32,7 +32,7 @@ const siteUrl = (
 export const metadata: Metadata = {
   title: `Contact ${SITE_NAME} | Devis matériel médical & soins à domicile Agadir`,
   description:
-    `Contactez ${SITE_NAME} pour un devis gratuit de location de matériel médical ou de services d'aide à domicile à Agadir. Réponse sous 15 minutes.`,
+    `Contactez ${SITE_NAME} pour du matériel médical ou une aide à domicile au Maroc. Contacts à Agadir et Casablanca ; disponibilité et devis à confirmer.`,
   keywords: [
     `contact ${SITE_NAME}`,
     "devis matériel médical Agadir",
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: `Contact ${SITE_NAME} | Devis matériel médical & soins à domicile Agadir`,
     description:
-      `Contactez ${SITE_NAME} par WhatsApp, email ou téléphone. Devis gratuit sous 15 minutes.`,
+      `Contactez ${SITE_NAME} par WhatsApp, email ou téléphone. Disponibilité et devis à confirmer.`,
     url: "/contact",
     type: "website",
     locale: "fr_MA",
@@ -80,7 +80,7 @@ const contactChannels: {
   {
     icon: "chat",
     title: "WhatsApp",
-    value: "Disponible 7j/7",
+    value: "Créneau à confirmer",
     href: whatsAppHref("Bonjour SOS Santé, je souhaite un devis ou plus d'informations.", "general"),
     cta: "Discuter sur WhatsApp",
     color: "bg-[#25D366]/10 text-[#25D366]",
@@ -105,7 +105,7 @@ const contactChannels: {
 ];
 
 const contactTitle = `Contact ${SITE_NAME} | Devis matériel médical & soins à domicile Agadir`;
-const contactDescription = `Contactez ${SITE_NAME} pour un devis gratuit de location de matériel médical ou de services d'aide à domicile à Agadir. Réponse sous 15 minutes.`;
+const contactDescription = `Contactez ${SITE_NAME} pour du matériel médical ou une aide à domicile au Maroc. Contacts à Agadir et Casablanca ; disponibilité et devis à confirmer.`;
 
 const contactSchema = buildGraph(
   webPageSchema("/contact", contactTitle, contactDescription, "ContactPage"),
@@ -154,14 +154,13 @@ export default function ContactPage() {
           <div className="mx-auto max-w-4xl text-center">
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-2 text-sm font-semibold text-primary">
               <MaterialIcon name="support_agent" className="text-base" />
-              À votre écoute 7j/7
+              Contact et demandes de devis
             </div>
             <h1 className="font-heading mb-5 text-3xl font-bold leading-tight tracking-tight text-primary sm:text-4xl md:text-5xl lg:text-6xl">
               Contactez {SITE_NAME}
             </h1>
             <p className="font-body mx-auto max-w-2xl text-base leading-relaxed text-on-surface-variant sm:text-lg md:text-xl">
-              Une question, un devis ou une urgence ? Notre équipe vous répond
-              sous 15 minutes par WhatsApp, email ou téléphone.
+              Une question sur le matériel ou une demande de devis ? Contactez notre équipe par WhatsApp, email ou téléphone. La disponibilité et les délais sont confirmés après vérification.
             </p>
           </div>
         </section>
@@ -252,21 +251,21 @@ export default function ContactPage() {
                 </h3>
                 <ul className="space-y-3 font-body text-on-surface-variant">
                   <li className="flex items-center justify-between">
-                    <span>Lundi - Dimanche</span>
+                    <span>Accueil au local</span>
                     <span className="font-semibold text-on-surface">
-                      24h/24, 7j/7
+                      À confirmer
                     </span>
                   </li>
                   <li className="flex items-center justify-between">
                     <span>Service client WhatsApp</span>
                     <span className="font-semibold text-on-surface">
-                      Toujours ouvert
+                      Réponse selon disponibilité
                     </span>
                   </li>
                   <li className="flex items-center justify-between">
                     <span>Livraison à Agadir</span>
                     <span className="font-semibold text-on-surface">
-                      24h/24
+                      Après confirmation
                     </span>
                   </li>
                 </ul>
@@ -277,7 +276,7 @@ export default function ContactPage() {
                   Zone d’intervention
                 </h3>
                 <p className="font-body mb-4 text-on-surface-variant">
-                  Nous livrons du matériel médical et assurons des soins à
+                  Nous coordonnons la livraison de matériel médical et la mise en relation pour des soins à
                   domicile à {activeDeliveryCityLabel}. Les autres villes
                   ci-dessous seront disponibles prochainement.
                 </p>

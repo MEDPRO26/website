@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect } from "next/navigation";
+import { allowIndexing, getRobotsMetadata } from "@/lib/indexing";
 import type { Metadata } from "next";
 import Link from "next/link";
 import Breadcrumb from "@/components/breadcrumb";
@@ -66,7 +67,7 @@ export async function generateMetadata({
   const title = `${BLOG_CATEGORY_TITLES[category.slug] ?? category.name} | SOS Santé`;
   return {
     title,
-    robots: posts.length === 0 ? { index: false, follow: true } : undefined,
+    robots: posts.length === 0 ? { index: false, follow: allowIndexing } : getRobotsMetadata(),
     description: category.description,
     alternates: {
       canonical: `/blog/${category.slug}`,

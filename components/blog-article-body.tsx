@@ -2,9 +2,15 @@ import Image from "next/image";
 import Link from "next/link";
 import type { DisplayBlogPost } from "@/lib/blog-display";
 import { isRemoteImage, postCategoryHref } from "@/lib/blog-display";
-import { stripBodyH1, stripFaqSectionFromHtml, stripKnownFaqsFromHtml, extractFaqsFromHtml } from "@/lib/markdown";
+import {
+  stripBodyH1,
+  stripFaqSectionFromHtml,
+  stripKnownFaqsFromHtml,
+  extractFaqsFromHtml,
+} from "@/lib/markdown";
 import { ABOUT_PATH, ABOUT_SHORT } from "@/lib/about-content";
 import { SITE_NAME } from "@/lib/brand";
+import { scrollableBlogTables } from "@/lib/blog-table-layout";
 
 function MaterialIcon({
   name,
@@ -14,7 +20,10 @@ function MaterialIcon({
   className?: string;
 }) {
   return (
-    <span className={`material-symbols-outlined ${className}`} aria-hidden="true">
+    <span
+      className={`material-symbols-outlined ${className}`}
+      aria-hidden="true"
+    >
       {name}
     </span>
   );
@@ -24,9 +33,11 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
   const extractedFaqs = post.html ? extractFaqsFromHtml(post.html) : [];
   const faqs = post.faqs.length > 0 ? post.faqs : extractedFaqs;
   const bodyHtml = post.html
-    ? stripKnownFaqsFromHtml(
-        stripFaqSectionFromHtml(stripBodyH1(post.html)),
-        faqs
+    ? scrollableBlogTables(
+        stripKnownFaqsFromHtml(
+          stripFaqSectionFromHtml(stripBodyH1(post.html)),
+          faqs,
+        ),
       )
     : undefined;
 
@@ -79,7 +90,10 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
           <div className="min-w-0">
             <p className="font-heading text-sm font-semibold text-primary">
               Publié par{" "}
-              <Link href={`${ABOUT_PATH}#nos-guides`} className="underline-offset-2 hover:underline">
+              <Link
+                href={`${ABOUT_PATH}#nos-guides`}
+                className="underline-offset-2 hover:underline"
+              >
                 {post.author || SITE_NAME}
               </Link>
             </p>
@@ -216,14 +230,20 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
       ) : null}
 
       {post.sources && post.sources.length > 0 ? (
-        <aside aria-label="Sources de l’article" className="mt-10 border-t border-outline-variant/30 pt-6">
+        <aside
+          aria-label="Sources de l’article"
+          className="mt-10 border-t border-outline-variant/30 pt-6"
+        >
           <h2 className="font-heading mb-3 text-lg font-semibold text-primary">
             Sources et notices
           </h2>
           <ul className="space-y-2 font-body text-sm leading-relaxed">
             {post.sources.map((source) => (
               <li key={source.href}>
-                <a href={source.href} className="text-primary underline underline-offset-4 hover:text-primary-container">
+                <a
+                  href={source.href}
+                  className="text-primary underline underline-offset-4 hover:text-primary-container"
+                >
                   {source.label}
                 </a>
               </li>

@@ -1,4 +1,5 @@
-import { LOGO, SITE_FULL_NAME, SITE_NAME, SITE_URL_DEFAULT } from "@/lib/brand";
+import { BUSINESS_PROFILES } from "./business-profiles";
+import { LOGO, SITE_NAME, SITE_URL_DEFAULT } from "@/lib/brand";
 import { ABOUT_DEFINITION, ABOUT_PATH } from "@/lib/about-content";
 import { activeCities, getCityBySlug } from "@/lib/cities";
 import type { Product } from "@/lib/products";
@@ -35,8 +36,9 @@ export function organizationSchema() {
     "@type": "Organization",
     "@id": `${siteUrl}/#organization`,
     name: SITE_NAME,
-    legalName: SITE_FULL_NAME,
     alternateName: ["SOS sante", "sossante.ma"],
+    sameAs: Object.values(BUSINESS_PROFILES).map(profile => profile.url),
+    department: ["agadir", "casablanca"].map(city => ({ "@id": `${siteUrl}/#localbusiness-${city}` })),
     url: siteUrl,
     logo: `${siteUrl}${LOGO.default}`,
     image: `${siteUrl}${LOGO.default}`,
@@ -70,7 +72,6 @@ export function organizationSchema() {
       contactType: "Service client",
       availableLanguage: ["French", "Arabic"],
       areaServed: "MA",
-      hoursAvailable: "Mo-Su 00:00-23:59",
     },
   };
 }
@@ -98,72 +99,58 @@ export function localBusinessSchema(
 ) {
   const businessId = overrides.businessId ?? overrides.citySlug ?? "agadir";
   const pagePath = overrides.path ?? "/";
-  const openingHours = overrides.openingHours ?? "Mo-Su 00:00-23:59";
-  const hasGeo =
-    typeof overrides.latitude === "number" &&
-    typeof overrides.longitude === "number";
-
-  return {
-    "@type": "LocalBusiness",
+  const city = getCityBySlug(overrides.citySlug ?? businessId);
+  const office = city?.streetAddress ? city : undefined;
+  const areaServed = overrides.areaServed ?? [{ "@type": "Country", name: "Maroc" }];
+  const shared = {
     "@id": `${siteUrl}/#localbusiness-${businessId}`,
     name: overrides.name ?? SITE_NAME,
-    description:
-      overrides.description ??
-      "Location et vente de matériel médical à Agadir et livraison au Maroc. Lits médicalisés, fauteuils roulants, concentrateurs d'oxygène.",
+    description: overrides.description ?? ABOUT_DEFINITION,
     url: `${siteUrl}${pagePath}`,
     image: overrides.image ?? `${siteUrl}${LOGO.default}`,
-    parentOrganization: { "@id": `${siteUrl}/#organization` },
-    telephone: overrides.telephone ?? contactPhone,
+    telephone: overrides.telephone ?? office?.phone ?? contactPhone,
     email: overrides.email ?? CONTACT_EMAIL,
+    areaServed,
+  };
+
+  // A service area is not a physical branch. Only the two verified offices
+  // receive LocalBusiness/address markup; other cities describe coverage.
+  if (!office) return {
+    ...shared,
+    "@type": "Service",
+    provider: { "@id": `${siteUrl}/#organization` },
+  };
+
+  const profile = BUSINESS_PROFILES[office.slug as keyof typeof BUSINESS_PROFILES];
+  const latitude = overrides.latitude ?? office.geo?.latitude;
+  const longitude = overrides.longitude ?? office.geo?.longitude;
+  const openingHours = overrides.openingHours ?? office.openingHours;
+  return {
+    ...shared,
+    "@type": "LocalBusiness",
+    name: `${SITE_NAME} ${office.name}`,
+    url: `${siteUrl}/${office.slug}`,
+    parentOrganization: { "@id": `${siteUrl}/#organization` },
+    ...(profile ? { sameAs: [profile.url], hasMap: profile.url } : {}),
     address: {
       "@type": "PostalAddress",
-      ...(overrides.streetAddress
-        ? { streetAddress: overrides.streetAddress }
-        : {}),
-      ...(overrides.postalCode ? { postalCode: overrides.postalCode } : {}),
-      ...(overrides.addressRegion
-        ? { addressRegion: overrides.addressRegion }
-        : {}),
-      addressLocality: overrides.addressLocality ?? "Agadir",
+      streetAddress: overrides.streetAddress ?? office.streetAddress,
+      postalCode: overrides.postalCode ?? office.postalCode,
+      addressRegion: overrides.addressRegion ?? office.addressRegion,
+      addressLocality: office.name,
       addressCountry: "MA",
     },
-    ...(hasGeo
-      ? {
-          geo: {
-            "@type": "GeoCoordinates",
-            latitude: overrides.latitude,
-            longitude: overrides.longitude,
-          },
-        }
-      : {}),
-    areaServed:
-      overrides.areaServed ?? [
-        { "@type": "City", name: "Agadir" },
-        { "@type": "Country", name: "Maroc" },
-      ],
-    priceRange: overrides.priceRange ?? "$$",
-    openingHours,
-    openingHoursSpecification: {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-      ],
-      opens: "00:00",
-      closes: "23:59",
-    },
+    ...(typeof latitude === "number" && typeof longitude === "number" ? {
+      geo: { "@type": "GeoCoordinates", latitude, longitude },
+    } : {}),
+    ...(overrides.priceRange ? { priceRange: overrides.priceRange } : {}),
+    ...(openingHours ? { openingHours } : {}),
     contactPoint: {
       "@type": "ContactPoint",
-      telephone: overrides.telephone ?? contactPhone,
+      telephone: shared.telephone,
       contactType: "Service client",
       availableLanguage: ["French", "Arabic"],
       areaServed: "MA",
-      hoursAvailable: openingHours,
     },
   };
 }
@@ -240,7 +227,8 @@ export function productSchema(
   productPath: string,
   relatedProductPaths: string[] = []
 ) {
-  // Reserved for when real prices are available — re-enable in productPageGraph().
+  // Basic entity helper only. Quote-only pages intentionally do not emit Product
+  // rich-result markup: a verified public offer or review is required first.
   const path = normalizePath(productPath);
   return {
     "@type": "Product",
@@ -249,13 +237,10 @@ export function productSchema(
     description: product.description,
     image: `${siteUrl}${product.image}`,
     category: product.category,
-    brand: {
-      "@type": "Brand",
-      name: SITE_NAME,
-    },
+    ...(product.specs.find(spec => spec.label.toLowerCase() === "marque") ? {
+      brand: { "@type": "Brand", name: product.specs.find(spec => spec.label.toLowerCase() === "marque")!.value },
+    } : {}),
     sku: product.slug,
-    mpn: product.slug,
-    itemCondition: "https://schema.org/NewCondition",
     areaServed: { "@type": "City", name: product.city },
     ...(relatedProductPaths.length > 0
       ? {
@@ -342,14 +327,15 @@ export function productBreadcrumbSchema(
 export function serviceSchema(
   name: string,
   description: string,
-  path?: string
+  path?: string,
+  cityName?: string
 ) {
   return {
     "@type": "Service",
     name,
     description,
     provider: { "@id": `${siteUrl}/#organization` },
-    areaServed: { "@type": "Country", name: "Maroc" },
+    areaServed: cityName ? { "@type": "City", name: cityName } : { "@type": "Country", name: "Maroc" },
     ...(path ? { url: `${siteUrl}${path}` } : {}),
   };
 }

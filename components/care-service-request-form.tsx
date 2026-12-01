@@ -49,7 +49,7 @@ export function CareServiceRequestForm({
   whatsappHref: whatsappHrefProp,
   showComingSoon = false,
   heading = "Demande de service rapide",
-  subheading = "Remplissez ce formulaire et notre équipe de coordination vous rappellera dans les 15 minutes pour confirmer les détails de l'intervention.",
+  subheading = "Remplissez ce formulaire ; notre équipe de coordination vous recontactera pour vérifier les détails, le créneau et les conditions de l’intervention.",
 }: CareServiceRequestFormProps) {
   const [formStatus, setFormStatus] = useState<"idle" | "success" | "error">(
     "idle"

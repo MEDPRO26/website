@@ -1,5 +1,6 @@
 "use client";
 
+import ProductLocalDetails from "@/components/product-local-details";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,7 +22,6 @@ import { VENTE_MAROC_PATH } from "@/lib/national-pillars";
 import {
   venteCityPath,
   venteCategoryPath,
-  venteProductPath,
 } from "@/lib/routes";
 import {
   PRICE_ON_REQUEST,
@@ -745,6 +745,8 @@ export default function ProductDetail({
               ) : null}
             </ul>
           </section>
+
+          <ProductLocalDetails product={product} citySlug={citySlug} />
 
           <section id="faq" className="mt-12 sm:mt-14">
             <h2 className="font-heading mb-6 text-xl font-semibold text-primary sm:text-2xl">

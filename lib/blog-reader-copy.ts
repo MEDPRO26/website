@@ -39,7 +39,7 @@ export const BLOG_SEARCH_TITLES: Record<string, string> = {
   "installer-lit-medicalise-maison": "Installer un lit médicalisé chez soi : les étapes",
   "budget-lit-medicalise-domicile": "Lit médicalisé à domicile : quel budget prévoir ?",
   "louer-lit-medicalise-casablanca-guide": "Lit médicalisé à Casablanca : avant de louer",
-  "lit-medicalise-ou-matelas-anti-escarres": "Lit médicalisé ou matelas anti-escarres ?",
+  "lit-medicalise-ou-matelas-anti-escarres": "Lit médicalisé et matelas anti-escarres : quels rôles ?",
   "comment-choisir-matelas-anti-escarres": "Matelas anti-escarres : comment le choisir ?",
   "quand-louer-fauteuil-roulant-casablanca": "Quand louer un fauteuil roulant à Casablanca ?",
   "fauteuil-roulant-agadir-domicile": "Fauteuil roulant à Agadir : avant de louer",

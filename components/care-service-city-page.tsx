@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { CareServicePracticalDetails } from "@/components/care-service-practical-details";
 import Link from "next/link";
 import { useState } from "react";
 import Breadcrumb from "@/components/breadcrumb";
@@ -167,7 +168,7 @@ export function CareServiceCityPage({
       openingHours: city.openingHours,
       areaServed: city.zones.map((zone) => ({ "@type": "City", name: zone })),
     }),
-    serviceSchema(content.h1, content.description, content.path)
+    serviceSchema(content.h1, content.description, content.path, content.cityName)
   );
 
   const whyCardThemes = [
@@ -228,6 +229,7 @@ export function CareServiceCityPage({
               </Link>
             </p>
             <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <a href={`tel:${city.phone}`} className="inline-flex items-center justify-center rounded-xl bg-white px-7 py-4 text-base font-semibold text-secondary">Appeler · {phoneDisplay}</a>
               <TrackedWhatsAppLink
                 href={whatsappHref}
                 placement="care_service"
@@ -249,7 +251,7 @@ export function CareServiceCityPage({
                 className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-white/30 bg-white/10 px-8 py-4 text-base font-semibold text-white backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:bg-white/20"
               >
                 <MaterialIcon name="edit_note" />
-                Réserver en ligne
+                Demander un créneau
               </a>
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
@@ -265,6 +267,8 @@ export function CareServiceCityPage({
             </div>
           </div>
         </section>
+
+        <CareServicePracticalDetails citySlug={content.citySlug} medicalVisit={content.serviceSlug === "medecin-a-domicile"} />
 
         {/* Why choose us */}
         <section className="bg-surface-container-low px-4 py-14 sm:px-6 md:py-20">

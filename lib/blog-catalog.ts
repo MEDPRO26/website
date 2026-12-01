@@ -25,5 +25,9 @@ const readCachedArticles = unstable_cache(
 // Failures never replace a successful Next cache entry with an incomplete list.
 // The committed, public-only copy also covers a cold start during an outage.
 const readArticles = createLastGoodLoader<PublicArticle[]>(readCachedArticles, backup);
-export const loadBlogCatalog = cache(async () => mergeBlogLists(blogPosts, (await readArticles()).map(convexToDisplay)));
+export const loadBlogCatalog = cache(async () => {
+  const useReviewCopy = process.env.BLOG_CATALOG_SOURCE === "snapshot" && process.env.VERCEL_ENV !== "production" && process.env.NEXT_PUBLIC_ALLOW_INDEXING !== "true";
+  const rows = useReviewCopy ? backup : await readArticles();
+  return mergeBlogLists(blogPosts, rows.map(convexToDisplay));
+});
 export const loadBlogPost = cache(async (slug: string) => (await loadBlogCatalog()).find((post) => post.slug === slug) ?? null);

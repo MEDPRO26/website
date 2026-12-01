@@ -1,5 +1,6 @@
 "use client";
 
+import ProductLocalDetails from "@/components/product-local-details";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -731,6 +732,8 @@ export default function LocationProductDetail({
               </li>
             </ul>
           </section>
+
+          <ProductLocalDetails product={product} citySlug={citySlug} rental />
 
           <section id="faq" className="mt-12 sm:mt-14">
             <h2 className="font-heading mb-6 text-xl font-semibold text-primary sm:text-2xl">

@@ -1,5 +1,6 @@
 "use client";
 
+import { BUSINESS_PROFILES } from "@/lib/business-profiles";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import FooterContact, { FooterCopyright } from "@/components/footer-contact";
@@ -17,7 +18,10 @@ const navigationLinks = [
   { label: "À propos", href: "/a-propos" },
   { label: "Location matériel médical", href: "/location-materiel-medical" },
   { label: "Vente matériel médical", href: "/vente-materiel-medical" },
-  { label: "Livraison à domicile", href: "/livraison-materiel-medical-domicile" },
+  {
+    label: "Livraison à domicile",
+    href: "/livraison-materiel-medical-domicile",
+  },
   { label: "Matériel par ville", href: "/materiel-medical-par-ville" },
   { label: "Aide à domicile", href: "/aide-a-domicile" },
   { label: "Soins à domicile", href: "/soins-a-domicile" },
@@ -92,7 +96,23 @@ export default function SiteFooter({ id }: SiteFooterProps) {
           </ul>
         </div>
         <FooterLegalLinks contactHref="/contact" />
-        <FooterContact context={context} />
+        <div>
+          <FooterContact context={context} />
+          <div className="mt-6 text-sm text-on-surface-variant">
+            <p className="mb-2 font-semibold">Nos adresses et avis</p>
+            {Object.entries(BUSINESS_PROFILES).map(([slug, profile]) => (
+              <a
+                key={slug}
+                className="mb-2 block text-primary hover:underline"
+                href={profile.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {profile.label}
+              </a>
+            ))}
+          </div>
+        </div>
         <FooterCopyright context={context} />
       </div>
     </footer>

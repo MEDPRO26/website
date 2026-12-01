@@ -215,7 +215,7 @@ export const careServiceSeoProfiles: Record<string, CareServiceSeoProfile> = {
       },
       {
         question: `Quels sont les horaires de disponibilité à ${city} ?`,
-        answer: `La coordination SOS Santé est disponible 7j/7. Les créneaux de séance à domicile à ${city} dépendent des kinésithérapeutes partenaires : matin, après-midi, soirée et week-end selon disponibilité.`,
+        answer: `Contactez la coordination SOS Santé pour vérifier les disponibilités. Les créneaux de séance à domicile à ${city} dépendent des kinésithérapeutes partenaires : matin, après-midi, soirée et week-end selon disponibilité.`,
       },
       {
         question: `Quels sont vos tarifs de kinésithérapie à domicile à ${city} ?`,
@@ -287,7 +287,7 @@ export const careServiceSeoProfiles: Record<string, CareServiceSeoProfile> = {
         `Injections et perfusions à domicile à ${city}`,
         `Prise de sang à domicile à ${city}`,
         `Soins post-opératoires à ${city}`,
-        `Surveillance infirmière 24h/7j à ${city} (selon disponibilité)`,
+        `Surveillance infirmière à ${city} (selon disponibilité)`,
       ],
     },
     benefits: [
@@ -343,7 +343,7 @@ export const careServiceSeoProfiles: Record<string, CareServiceSeoProfile> = {
       },
       {
         question: `Quel délai pour une intervention infirmière à ${city} ?`,
-        answer: `Pour les soins urgents, nous visons une mise en relation sous 2 à 4 heures à ${city} selon disponibilité. Pour un suivi planifié, sous 24 à 48 h.`,
+        answer: `À ${city}, le délai dépend du soin demandé, de votre adresse et du professionnel disponible. Le créneau est confirmé après vérification.`,
       },
       {
         question: `Intervenez-vous la nuit à ${city} ?`,

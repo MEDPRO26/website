@@ -1,3 +1,4 @@
+import { cityHubSeo } from "@/lib/public-page-seo";
 import { aboutCityEntity } from "@/lib/about-content";
 import { getCareServicesForCity } from "@/lib/care-services";
 import { getCityBySlug, type CitySlug } from "@/lib/cities";
@@ -75,7 +76,7 @@ const cityCopy: Partial<
     intro:
       "SOS Santé Rabat accompagne les familles à Rabat, Salé et Temara : vente et location de matériel médical à domicile, et mise en relation avec des professionnels de soins et d'aide à domicile.",
     equipmentIntro:
-      "Achetez ou louez du matériel médical à Rabat : mobilité, respiratoire, confort, diagnostic et instruments. Livraison à Rabat, Salé, Temara et environs. Délai sous 24h.",
+      "Achetez ou louez du matériel médical à Rabat : mobilité, respiratoire, confort, diagnostic et instruments. Livraison à Rabat, Salé, Témara et environs après confirmation du matériel et des conditions du devis.",
     careIntro:
       "Besoin de soins ou d'aide à domicile à Rabat ? SOS Santé vous oriente vers des professionnels qualifiés : kinésithérapeute, infirmier, médecin, aide-soignant et transport médical.",
     paragraphs: [
@@ -128,11 +129,12 @@ export function getCityHubContent(citySlug: CitySlug): CityHubContent {
   const city = getCityBySlug(citySlug)!;
   const copy = cityCopy[citySlug];
   const cityLabel = city.name;
+  const metadata = cityHubSeo(citySlug);
 
   return {
     badgeLabel: `${city.brandName} - Matériel Médical & Aide à Domicile`,
-    metaTitle: `Location et vente matériel médical à ${cityLabel} | Aide à domicile`,
-    metaDescription: `${city.brandName} : location et vente de matériel médical à domicile à ${cityLabel}. Lits médicalisés, fauteuils roulants, oxygène. Kinésithérapie, infirmier, médecin, aide-soignant, ambulance. ${city.deliveryText}`,
+    metaTitle: metadata.title,
+    metaDescription: metadata.description,
     keywords: buildKeywords(cityLabel),
     intro:
       copy?.intro ??

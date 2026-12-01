@@ -1,5 +1,7 @@
 "use client";
 
+import { SERVICES_SEO } from "@/lib/public-page-seo";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -58,7 +60,7 @@ const serviceSpecialties = [
     title: "Soins infirmiers à domicile",
     description:
       "Injections, pansements complexes, perfusions et suivi des constantes vitales par des professionnels diplômés d'État.",
-    features: ["Soins post-opératoires", "Prise de sang", "Surveillance 24h/7j"],
+    features: ["Soins post-opératoires", "Prise de sang", "Suivi selon le besoin"],
     theme: {
       bg: "bg-primary/10 text-primary",
       hoverBg: "group-hover:bg-primary group-hover:text-on-primary",
@@ -166,8 +168,8 @@ const serviceCities = ["Agadir", "Casablanca", "Rabat"];
 const servicesSchema = buildGraph(
   webPageSchema(
     "/services",
-    "Soins et aide à domicile à Agadir | SOS Santé",
-    "SOS Santé coordonne la mise en relation avec des kinésithérapeutes, infirmiers, médecins, aide-soignants et ambulance pour des soins à domicile au Maroc."
+    SERVICES_SEO.title,
+    SERVICES_SEO.description
   ),
   breadcrumbSchema([
     { name: "Accueil", item: "/" },
