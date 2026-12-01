@@ -723,6 +723,15 @@ export default function Home() {
                 <MaterialIcon name="support_agent" />
                 En savoir plus sur nos services
               </Link>
+              <p className="mt-4 text-sm text-on-surface-variant">
+                Besoin d’une visite médicale ?{" "}
+                <Link
+                  href="/services/medecin-a-domicile-casablanca"
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Médecin à domicile Casablanca
+                </Link>
+              </p>
             </div>
           </div>
         </section>

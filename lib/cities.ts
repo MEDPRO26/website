@@ -119,7 +119,7 @@ export const cities: City[] = [
       "Taghazout",
     ],
     deliveryText:
-      "Livraison et installation à Agadir et environs, selon disponibilité et conditions du devis.",
+      "Livraison incluse à Agadir, Inezgane, Aït Melloul et Dcheira. Installation et autres zones selon les conditions du devis.",
     locationHeroImage: "/sos-sante-hero.webp",
     locationSlug: "location-materiel-medical-agadir",
     venteSlug: "vente-de-materiel-medical-agadir",

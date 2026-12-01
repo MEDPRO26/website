@@ -126,3 +126,33 @@ test("city and service metadata are explicit, local and free of fixed unverified
       }
     }
 });
+
+test("product meta descriptions are short, local and honest about delivery", async () => {
+  const { formatVenteProductMetaDescription } = await import("../lib/vente-product-seo.ts");
+  const { formatLocationProductMetaDescription } = await import("../lib/location-product-seo.ts");
+  const rentals = getLocationRentalProducts();
+  const all = [];
+  for (const city of activeCities) {
+    for (const product of products) all.push([city.slug, formatVenteProductMetaDescription(product.name, city.slug)]);
+    for (const product of rentals) all.push([city.slug, formatLocationProductMetaDescription(product.name, city.slug)]);
+  }
+  assert.equal(all.length, (products.length + rentals.length) * activeCities.length);
+  for (const [citySlug, text] of all) {
+    assert.ok(text.length <= 155, `${text.length}: ${text}`);
+    assert.doesNotMatch(text, /vous aide à trouver|selon disponibilité \(/);
+    assert.equal(/livraison incluse/.test(text), citySlug === "agadir", text);
+    assert.match(text, new RegExp(activeCities.find((c) => c.slug === citySlug).name));
+  }
+});
+
+test("included delivery is only promised for the confirmed Agadir zones", () => {
+  for (const city of activeCities) {
+    const answer = localProductFaqs("Fauteuil roulant", city.slug)[2].answer;
+    if (city.slug === "agadir") {
+      assert.match(answer, /livraison est incluse à Agadir, Inezgane, Aït Melloul et Dcheira/);
+      assert.match(city.deliveryText, /^Livraison incluse à Agadir, Inezgane, Aït Melloul et Dcheira/);
+    } else {
+      assert.doesNotMatch(answer + city.deliveryText, /incluse/);
+    }
+  }
+});

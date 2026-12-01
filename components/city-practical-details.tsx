@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { OfficeContactCards } from "@/components/office-contact-cards";
 import { getCityBySlug, type CitySlug } from "@/lib/cities";
-import { getCityProductOverlay } from "@/lib/city-product-overlay";
+import {
+  getCityProductOverlay,
+  INCLUDED_DELIVERY_ZONES,
+} from "@/lib/city-product-overlay";
 import { priorityProductSlugs } from "@/lib/product-local-guidance";
 import { products } from "@/lib/products";
 import { venteProductPath, locationRentalProductPath } from "@/lib/routes";
@@ -23,8 +26,10 @@ export default function CityPracticalDetails({
         </h2>
         <p className="max-w-3xl text-on-surface-variant">
           {getCityProductOverlay(citySlug).opsNote} Précisez la référence, votre
-          quartier et la date souhaitée. La disponibilité, le transport, les
-          frais et l’installation sont confirmés avant votre accord.
+          quartier et la date souhaitée.{" "}
+          {INCLUDED_DELIVERY_ZONES[citySlug]
+            ? `La livraison est incluse à ${INCLUDED_DELIVERY_ZONES[citySlug]}. La disponibilité, l’installation et les conditions pour les autres zones sont confirmées avant votre accord.`
+            : "La disponibilité, le transport, les frais et l’installation sont confirmés avant votre accord."}
         </p>
         {citySlug === "agadir" || citySlug === "casablanca" ? (
           <OfficeContactCards citySlugs={[citySlug]} />

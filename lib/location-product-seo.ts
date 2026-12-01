@@ -3,6 +3,7 @@ import type { Product } from "@/lib/product-types";
 import { frenchDe, normalizePublicDash } from "@/lib/french";
 import { getCityBySlug, type CitySlug } from "@/lib/cities";
 import {
+  formatProductMetaDescription,
   formatZonesLine,
   getCityProductOverlay,
 } from "@/lib/city-product-overlay";
@@ -28,10 +29,7 @@ export function formatLocationProductMetaDescription(
   productName: string,
   citySlug: CitySlug
 ): string {
-  const city = getCityBySlug(citySlug)!;
-  const overlay = getCityProductOverlay(citySlug);
-  const product = rentalProductName(productName);
-  return `SOS Santé Maroc vous aide à louer ${product} à ${city.name} selon disponibilité (${overlay.zonesLabel}). Demandez un devis et une orientation rapide.`;
+  return formatProductMetaDescription(rentalProductName(productName), citySlug, "location");
 }
 
 export function formatLocationProductH1(

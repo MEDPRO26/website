@@ -1,4 +1,4 @@
-import { notFound, redirect, permanentRedirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -153,7 +153,7 @@ export default async function BlogArticlePage({ params }: PageProps) {
   if (!post) notFound();
 
   if (category !== post.categorySlug) {
-    redirect(postHref(post));
+    permanentRedirect(postHref(post));
   }
 
   const relatedProducts = products.filter((p) =>

@@ -38,9 +38,9 @@ const OVERLAYS: Record<
     locationLead:
       "À Agadir, SOS Santé coordonne la location depuis son local opérationnel : vérification du matériel disponible, devis et organisation de la livraison selon disponibilité.",
     venteDeliveryDetail:
-      "Pour Agadir et communes proches (Inezgane, Aït Melloul, Dcheira, Anza…), la livraison peut être organisée selon le produit et la disponibilité.",
+      "La livraison est incluse à Agadir, Inezgane, Aït Melloul et Dcheira. Pour Anza, Aourir, Tamraght, Taghazout et les autres zones, les conditions sont confirmées au devis.",
     locationDeliveryDetail:
-      "Pour Agadir et environs, la livraison et la récupération en fin de location peuvent être organisées selon disponibilité du matériel et de la zone.",
+      "La livraison est incluse à Agadir, Inezgane, Aït Melloul et Dcheira. Pour les autres zones et la récupération en fin de location, les conditions sont confirmées au devis.",
   },
   casablanca: {
     opsNote:
@@ -91,6 +91,40 @@ const OVERLAYS: Record<
       "Pour Tanger et sa région, la livraison et la récupération peuvent être organisées selon disponibilité du matériel et de la zone.",
   },
 };
+
+/** Zones where delivery is always included (confirmed by the Agadir team). */
+export const INCLUDED_DELIVERY_ZONES: Partial<Record<CitySlug, string>> = {
+  agadir: "Agadir, Inezgane, Aït Melloul et Dcheira",
+};
+
+const PRODUCT_DELIVERY_PHRASE: Record<CitySlug, string> = {
+  agadir: "avec livraison incluse depuis notre local de Lerac",
+  casablanca: "et livraison depuis notre local du Boulevard Anoual",
+  rabat: "et livraison coordonnée depuis Casablanca",
+  marrakech: "et livraison coordonnée depuis Casablanca",
+  tanger: "et livraison coordonnée depuis Casablanca",
+};
+
+const META_DESCRIPTION_MAX = 155;
+
+/** Product meta description: product, city, real delivery fact, call to action (≤155 chars). */
+export function formatProductMetaDescription(
+  productName: string,
+  citySlug: CitySlug,
+  kind: "achat" | "location"
+): string {
+  const city = getCityBySlug(citySlug)!;
+  const lead = `${productName} à ${city.name}`;
+  const candidates = [
+    `${lead} : ${kind} ${PRODUCT_DELIVERY_PHRASE[citySlug]}. Prix et disponibilité sur devis WhatsApp.`,
+    `${lead} : ${kind} ${PRODUCT_DELIVERY_PHRASE[citySlug]}. Devis WhatsApp.`,
+    `${lead} : ${kind}${citySlug === "agadir" ? ", livraison incluse" : " et livraison"}. Devis WhatsApp.`,
+  ];
+  return (
+    candidates.find((text) => text.length <= META_DESCRIPTION_MAX) ??
+    candidates[candidates.length - 1]
+  );
+}
 
 export function getCityProductOverlay(citySlug: CitySlug): CityProductOverlay {
   const city = getCityBySlug(citySlug)!;

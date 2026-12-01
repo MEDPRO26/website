@@ -131,7 +131,7 @@ export function CareServiceRequestForm({
               </div>
               <div>
                 <p className="text-xs font-bold text-primary sm:text-sm">
-                  Ligne d&apos;urgence
+                  Appel ou WhatsApp
                 </p>
                 <p className="font-heading text-lg font-semibold text-on-surface sm:text-xl">
                   {phoneDisplay}

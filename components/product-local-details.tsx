@@ -4,7 +4,10 @@ import {
   productPreparation,
   rentalAlternative,
 } from "@/lib/product-local-guidance";
-import { getCityProductOverlay } from "@/lib/city-product-overlay";
+import {
+  getCityProductOverlay,
+  INCLUDED_DELIVERY_ZONES,
+} from "@/lib/city-product-overlay";
 import { hubCityPath, locationRentalProductPath } from "@/lib/routes";
 import { careServiceCityPath } from "@/lib/care-services";
 import type { Product } from "@/lib/product-types";
@@ -52,8 +55,10 @@ export default function ProductLocalDetails({
             {rental
               ? overlay.locationDeliveryDetail
               : overlay.venteDeliveryDetail}{" "}
-            Indiquez votre quartier, l’étage et l’accès au logement. Le délai,
-            les frais et l’installation éventuelle sont à confirmer au devis.
+            Indiquez votre quartier, l’étage et l’accès au logement.{" "}
+            {INCLUDED_DELIVERY_ZONES[citySlug]
+              ? "Le délai et l’installation éventuelle sont confirmés au devis."
+              : "Le délai, les frais et l’installation éventuelle sont à confirmer au devis."}
           </p>
           {city.streetAddress ? (
             <p>
