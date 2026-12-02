@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMad, supplierTotal } from "@/lib/crm/pricing";
+import { formatDhPerMonth, formatMad, supplierTotal } from "@/lib/crm/pricing";
 import {
   estimatePrestationTotalHours,
   isLocationOrderType,
@@ -619,7 +619,7 @@ export function SupplierQuoteForm({
           />
           {isLocation ? (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">
-              MAD / mois
+              DH / mois
             </span>
           ) : isSidebar ? (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
@@ -630,7 +630,7 @@ export function SupplierQuoteForm({
         <p className="mt-1.5 text-xs text-muted-foreground">
           {isLocation
             ? commissionAmount && Number(commissionAmount) > 0
-              ? `Vous reversez ${formatMad(Number(commissionAmount))} / mois à S2MBO (pas déduit de cette commande).`
+              ? `Vous reversez ${formatDhPerMonth(Number(commissionAmount))} à S2MBO (pas déduit de cette commande).`
               : "Montant que vous reversez à S2MBO chaque mois (pas déduit de cette commande)."
             : "Montant reversé à S2MBO pour cette commande."}
         </p>
@@ -680,7 +680,7 @@ export function SupplierQuoteForm({
           label={isLocation ? "Honoraire mensuel S2MBO" : "Honoraire de S2MBO"}
           value={
             isLocation
-              ? `${formatMad(preview.commission)} / mois`
+              ? `${formatDhPerMonth(preview.commission)}`
               : formatMad(preview.commission)
           }
         />
@@ -698,7 +698,7 @@ export function SupplierQuoteForm({
         </div>
         <p className="pt-1 text-xs text-muted-foreground">
           {isLocation
-            ? `Honoraire mensuel déclaré : ${formatMad(preview.commission)} / mois — non déduit de cette location.`
+            ? `Honoraire mensuel déclaré : ${formatDhPerMonth(preview.commission)} — non déduit de cette location.`
             : `Vous conservez ${formatMad(preview.supplierKeep)} après honoraire.`}
         </p>
       </div>

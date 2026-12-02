@@ -6,7 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useAdminSession } from "@/hooks/use-admin-session";
 import { Tag } from "@/components/dashboard/status-badge";
 import { Separator } from "@/components/ui/separator";
-import { formatMad } from "@/lib/crm/pricing";
+import { formatDhPerMonth, formatMad } from "@/lib/crm/pricing";
 import { isLocationOrderType } from "@/lib/crm/order-scheduling";
 
 type OrderQuotePanelProps = {
@@ -102,7 +102,7 @@ export function OrderQuotePanel({
             {monthlyFee ? (
               <Row
                 label="Abonnement S2MBO"
-                value={`${formatMad(monthlyFee)} / mois`}
+                value={`${formatDhPerMonth(monthlyFee)}`}
                 highlight
               />
             ) : null}
@@ -166,7 +166,7 @@ export function OrderQuotePanel({
               </p>
               <p className="mt-2 text-sm font-semibold text-white/90">
                 {monthlyFee
-                  ? `${formatMad(monthlyFee)} / mois`
+                  ? `${formatDhPerMonth(monthlyFee)}`
                   : "Abonnement mensuel"}
               </p>
             </div>
