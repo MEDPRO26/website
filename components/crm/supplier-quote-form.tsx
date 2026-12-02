@@ -611,13 +611,17 @@ export function SupplierQuoteForm({
           <Input
             type="number"
             min={0}
-            className={priceInputClass}
+            className={cn(priceInputClass, isLocation && "pr-24")}
             value={commissionAmount}
             disabled={isSubmitted}
             onChange={(e) => setCommissionAmount(e.target.value)}
-            placeholder={isLocation ? "Ex. 500" : "Ex. 180"}
+            placeholder={isLocation ? "Ex. 200" : "Ex. 180"}
           />
-          {isSidebar ? (
+          {isLocation ? (
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">
+              MAD / mois
+            </span>
+          ) : isSidebar ? (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
               MAD
             </span>
@@ -625,7 +629,9 @@ export function SupplierQuoteForm({
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
           {isLocation
-            ? "Montant que vous reversez à S2MBO chaque mois (pas déduit de cette commande)."
+            ? commissionAmount && Number(commissionAmount) > 0
+              ? `Vous reversez ${formatMad(Number(commissionAmount))} / mois à S2MBO (pas déduit de cette commande).`
+              : "Montant que vous reversez à S2MBO chaque mois (pas déduit de cette commande)."
             : "Montant reversé à S2MBO pour cette commande."}
         </p>
       </div>
@@ -672,7 +678,11 @@ export function SupplierQuoteForm({
         )}
         <Row
           label={isLocation ? "Honoraire mensuel S2MBO" : "Honoraire de S2MBO"}
-          value={formatMad(preview.commission)}
+          value={
+            isLocation
+              ? `${formatMad(preview.commission)} / mois`
+              : formatMad(preview.commission)
+          }
         />
         <Row
           label="Votre part"
@@ -688,7 +698,7 @@ export function SupplierQuoteForm({
         </div>
         <p className="pt-1 text-xs text-muted-foreground">
           {isLocation
-            ? `Honoraire mensuel déclaré : ${formatMad(preview.commission)} — non déduit de cette location.`
+            ? `Honoraire mensuel déclaré : ${formatMad(preview.commission)} / mois — non déduit de cette location.`
             : `Vous conservez ${formatMad(preview.supplierKeep)} après honoraire.`}
         </p>
       </div>

@@ -74,6 +74,7 @@ export function OrderQuotePanel({
   const pricing = quoteData.pricing;
   const waitingForSupplier = !quote || quote.status !== "submitted";
   const usesDeclaredCommission = pricing?.usesDeclaredCommission ?? false;
+  const monthlyFee = quoteData.supplier?.monthlyFeeMad ?? 0;
 
   if (waitingForSupplier) {
     return (
@@ -97,10 +98,19 @@ export function OrderQuotePanel({
         <Row label="Autres frais" value={formatMad(quote!.otherFee)} />
         <Separator />
         {isLocation ? (
-          <p className="text-xs text-muted-foreground">
-            Location matériel — pas de commission par commande. Le fournisseur
-            reverse un abonnement mensuel S2MBO.
-          </p>
+          <>
+            {monthlyFee ? (
+              <Row
+                label="Abonnement S2MBO"
+                value={`${formatMad(monthlyFee)} / mois`}
+                highlight
+              />
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Location matériel — pas de commission par commande. Le fournisseur
+              reverse un abonnement mensuel S2MBO.
+            </p>
+          </>
         ) : (
           <Row
             label={
@@ -155,7 +165,9 @@ export function OrderQuotePanel({
                 S2MBO
               </p>
               <p className="mt-2 text-sm font-semibold text-white/90">
-                Abonnement mensuel
+                {monthlyFee
+                  ? `${formatMad(monthlyFee)} / mois`
+                  : "Abonnement mensuel"}
               </p>
             </div>
           )}
