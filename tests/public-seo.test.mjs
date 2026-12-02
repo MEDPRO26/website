@@ -140,17 +140,20 @@ test("product meta descriptions are short, local and honest about delivery", asy
   for (const [citySlug, text] of all) {
     assert.ok(text.length <= 155, `${text.length}: ${text}`);
     assert.doesNotMatch(text, /vous aide à trouver|selon disponibilité \(/);
-    assert.equal(/livraison incluse/.test(text), citySlug === "agadir", text);
+    assert.equal(/incluses/.test(text), citySlug === "agadir", text);
     assert.match(text, new RegExp(activeCities.find((c) => c.slug === citySlug).name));
   }
+  const texts = all.map(([, text]) => text);
+  const duplicates = texts.filter((text, i) => texts.indexOf(text) !== i);
+  assert.deepEqual(duplicates, [], "every product page has its own description");
 });
 
 test("included delivery is only promised for the confirmed Agadir zones", () => {
   for (const city of activeCities) {
     const answer = localProductFaqs("Fauteuil roulant", city.slug)[2].answer;
     if (city.slug === "agadir") {
-      assert.match(answer, /livraison est incluse à Agadir, Inezgane, Aït Melloul et Dcheira/);
-      assert.match(city.deliveryText, /^Livraison incluse à Agadir, Inezgane, Aït Melloul et Dcheira/);
+      assert.match(answer, /livraison et l’installation sont incluses à Agadir, Inezgane, Aït Melloul et Dcheira/);
+      assert.match(city.deliveryText, /^Livraison et installation incluses à Agadir, Inezgane, Aït Melloul et Dcheira/);
     } else {
       assert.doesNotMatch(answer + city.deliveryText, /incluse/);
     }

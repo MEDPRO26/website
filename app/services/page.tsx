@@ -454,10 +454,10 @@ export default function ServicesPage() {
               </div>
               <div className="absolute -bottom-4 -right-4 z-20 max-w-[200px] rounded-2xl bg-primary p-5 text-on-primary shadow-xl sm:-bottom-6 sm:-right-6 sm:max-w-xs sm:rounded-3xl sm:p-6">
                 <p className="font-heading mb-1 text-2xl font-bold sm:text-3xl">
-                  1 contact
+                  24h/7j
                 </p>
                 <p className="text-sm leading-snug text-white/90">
-                  Un interlocuteur pour organiser votre demande de soins à domicile.
+                  Disponibilité pour organiser vos soins à domicile.
                 </p>
               </div>
               {/* Decorative ring */}

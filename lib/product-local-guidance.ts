@@ -56,7 +56,7 @@ export function localProductFaqs(
     {
       question: `Comment préparer la livraison à ${city.name} ?`,
       answer: INCLUDED_DELIVERY_ZONES[citySlug]
-        ? `Précisez votre adresse et l’accès au logement, notamment l’étage, l’ascenseur et les marches. La livraison est incluse à ${INCLUDED_DELIVERY_ZONES[citySlug]}. Pour les autres zones, les frais sont confirmés au devis, ainsi que le délai et ${rental ? "la récupération en fin de location" : "le montage éventuel"}.`
+        ? `Précisez votre adresse et l’accès au logement, notamment l’étage, l’ascenseur et les marches. La livraison et l’installation sont incluses à ${INCLUDED_DELIVERY_ZONES[citySlug]}. Pour les autres zones, les frais sont confirmés au devis, ainsi que le délai${rental ? " et la récupération en fin de location" : ""}.`
         : `Précisez votre adresse et l’accès au logement, notamment l’étage, l’ascenseur et les marches. Pour ${city.zones.slice(0, 4).join(", ")} et les autres quartiers, le délai, les frais et ${rental ? "la récupération en fin de location" : "le montage éventuel"} sont confirmés avant validation.`,
     },
     {

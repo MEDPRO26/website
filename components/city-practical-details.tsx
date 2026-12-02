@@ -28,7 +28,7 @@ export default function CityPracticalDetails({
           {getCityProductOverlay(citySlug).opsNote} Précisez la référence, votre
           quartier et la date souhaitée.{" "}
           {INCLUDED_DELIVERY_ZONES[citySlug]
-            ? `La livraison est incluse à ${INCLUDED_DELIVERY_ZONES[citySlug]}. La disponibilité, l’installation et les conditions pour les autres zones sont confirmées avant votre accord.`
+            ? `La livraison et l’installation sont incluses à ${INCLUDED_DELIVERY_ZONES[citySlug]}. La disponibilité et les conditions pour les autres zones sont confirmées avant votre accord.`
             : "La disponibilité, le transport, les frais et l’installation sont confirmés avant votre accord."}
         </p>
         {citySlug === "agadir" || citySlug === "casablanca" ? (

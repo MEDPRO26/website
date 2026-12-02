@@ -57,7 +57,7 @@ export default function ProductLocalDetails({
               : overlay.venteDeliveryDetail}{" "}
             Indiquez votre quartier, l’étage et l’accès au logement.{" "}
             {INCLUDED_DELIVERY_ZONES[citySlug]
-              ? "Le délai et l’installation éventuelle sont confirmés au devis."
+              ? "Le créneau de livraison est confirmé au devis."
               : "Le délai, les frais et l’installation éventuelle sont à confirmer au devis."}
           </p>
           {city.streetAddress ? (

@@ -38,9 +38,9 @@ const OVERLAYS: Record<
     locationLead:
       "À Agadir, SOS Santé coordonne la location depuis son local opérationnel : vérification du matériel disponible, devis et organisation de la livraison selon disponibilité.",
     venteDeliveryDetail:
-      "La livraison est incluse à Agadir, Inezgane, Aït Melloul et Dcheira. Pour Anza, Aourir, Tamraght, Taghazout et les autres zones, les conditions sont confirmées au devis.",
+      "La livraison et l’installation sont incluses à Agadir, Inezgane, Aït Melloul et Dcheira. Pour Anza, Aourir, Tamraght, Taghazout et les autres zones, les conditions sont confirmées au devis.",
     locationDeliveryDetail:
-      "La livraison est incluse à Agadir, Inezgane, Aït Melloul et Dcheira. Pour les autres zones et la récupération en fin de location, les conditions sont confirmées au devis.",
+      "La livraison et l’installation sont incluses à Agadir, Inezgane, Aït Melloul et Dcheira. Pour les autres zones et la récupération en fin de location, les conditions sont confirmées au devis.",
   },
   casablanca: {
     opsNote:
@@ -92,13 +92,13 @@ const OVERLAYS: Record<
   },
 };
 
-/** Zones where delivery is always included (confirmed by the Agadir team). */
+/** Zones where delivery and installation are always included (confirmed by the Agadir team). */
 export const INCLUDED_DELIVERY_ZONES: Partial<Record<CitySlug, string>> = {
   agadir: "Agadir, Inezgane, Aït Melloul et Dcheira",
 };
 
 const PRODUCT_DELIVERY_PHRASE: Record<CitySlug, string> = {
-  agadir: "avec livraison incluse depuis notre local de Lerac",
+  agadir: "avec livraison et installation incluses depuis Lerac",
   casablanca: "et livraison depuis notre local du Boulevard Anoual",
   rabat: "et livraison coordonnée depuis Casablanca",
   marrakech: "et livraison coordonnée depuis Casablanca",
@@ -118,7 +118,7 @@ export function formatProductMetaDescription(
   const candidates = [
     `${lead} : ${kind} ${PRODUCT_DELIVERY_PHRASE[citySlug]}. Prix et disponibilité sur devis WhatsApp.`,
     `${lead} : ${kind} ${PRODUCT_DELIVERY_PHRASE[citySlug]}. Devis WhatsApp.`,
-    `${lead} : ${kind}${citySlug === "agadir" ? ", livraison incluse" : " et livraison"}. Devis WhatsApp.`,
+    `${lead} : ${kind}${citySlug === "agadir" ? ", livraison et installation incluses" : " et livraison"}. Devis WhatsApp.`,
   ];
   return (
     candidates.find((text) => text.length <= META_DESCRIPTION_MAX) ??
