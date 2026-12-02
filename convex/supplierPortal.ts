@@ -14,7 +14,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { commissionPaymentMethodValidator } from "./validators";
 import { commissionPaymentLabel } from "../lib/crm/commission-payment";
-import { isServiceOrderType } from "../lib/crm/order-scheduling";
+import {
+  isLocationOrderType,
+  isServiceOrderType,
+} from "../lib/crm/order-scheduling";
 import {
   resolveSupplierPartnerKind,
   isAideSoignantSupplierType,
@@ -591,7 +594,7 @@ export const submitQuote = mutation({
     deliveryFee: v.optional(v.number()),
     installFee: v.optional(v.number()),
     otherFee: v.optional(v.number()),
-    commissionAmount: v.number(),
+    commissionAmount: v.optional(v.number()),
     pricingMode: v.optional(
       v.union(v.literal("hour"), v.literal("day"), v.literal("flat"))
     ),
@@ -665,13 +668,25 @@ async function confirmDeliveryHandler(
     .unique();
 
   const hasPriceInput = args.basePrice !== undefined && args.basePrice > 0;
+  const isLocation = isLocationOrderType(order.type);
 
   if (hasPriceInput) {
     const basePrice = args.basePrice!;
-    if (!args.commissionAmount || args.commissionAmount <= 0) {
+    const commissionAmount = args.commissionAmount ?? 0;
+    if (!commissionAmount || commissionAmount <= 0) {
       throw new Error(
-        "La commission S2MBO est obligatoire. Indiquez le montant en MAD."
+        isLocation
+          ? "Indiquez l'honoraire mensuel S2MBO (MAD) que vous reversez chaque mois."
+          : "La commission S2MBO est obligatoire. Indiquez le montant en MAD."
       );
+    }
+
+    // Location matériel: declare monthly S2MBO fee (not charged on this order).
+    if (isLocation) {
+      await ctx.db.patch(supplier._id, {
+        monthlyFeeMad: commissionAmount,
+        updatedAt: Date.now(),
+      });
     }
 
     await upsertSupplierQuote(ctx, {
@@ -682,7 +697,7 @@ async function confirmDeliveryHandler(
       installFee: args.installFee ?? 0,
       otherFee: args.otherFee ?? 0,
       commissionPct: 0,
-      commissionAmount: args.commissionAmount,
+      commissionAmount: isLocation ? 0 : commissionAmount,
       pricingMode: args.pricingMode,
       unitPrice: args.unitPrice,
       quantity: args.quantity,
@@ -693,7 +708,9 @@ async function confirmDeliveryHandler(
     });
   } else if (!existingQuote || existingQuote.status !== "submitted") {
     throw new Error(
-      "Indiquez le prix et la commission dans le formulaire avant de confirmer la livraison."
+      isLocation
+        ? "Indiquez le prix et l'honoraire mensuel S2MBO avant de confirmer la livraison."
+        : "Indiquez le prix et la commission dans le formulaire avant de confirmer la livraison."
     );
   }
 
@@ -1251,7 +1268,14 @@ export const listCommissions = query({
           if (!order || order.status !== "terminee") {
             return null;
           }
+          // Location matériel uses monthly S2MBO fee — skip per-order rows.
+          if (isLocationOrderType(order.type)) {
+            return null;
+          }
           const pricing = getQuotePricing(quote);
+          if (pricing.commissionAmount <= 0) {
+            return null;
+          }
           return {
             quoteId: quote._id,
             orderId: quote.orderId,
@@ -1274,12 +1298,24 @@ export const listCommissions = query({
   },
 });
 
-/** Count of delivered commissions not yet marked as settled by the supplier. */
+/** Count of unpaid S2MBO fees (per-order commissions + overdue monthly abonnement). */
 export const unpaidCommissionCount = query({
   args: {},
   handler: async (ctx) => {
     const { staff, supplier } = await requireSupplierStaff(ctx);
     if (!isSupplierProfileComplete(supplier)) {
+      return 0;
+    }
+
+    const partnerKind = resolveSupplierPartnerKind(supplier) ?? "materiel";
+    if (partnerKind === "materiel") {
+      const amount = supplier.monthlyFeeMad ?? 0;
+      if (amount > 0) {
+        const paidUntil = supplier.monthlyFeePaidUntil ?? 0;
+        if (paidUntil < Date.now()) {
+          return 1;
+        }
+      }
       return 0;
     }
 
@@ -1294,11 +1330,60 @@ export const unpaidCommissionCount = query({
         continue;
       }
       const order = await ctx.db.get(quote.orderId);
-      if (order?.status === "terminee") {
-        count += 1;
+      if (!order || order.status !== "terminee") {
+        continue;
       }
+      if (isLocationOrderType(order.type)) {
+        continue;
+      }
+      const pricing = getQuotePricing(quote);
+      if (pricing.commissionAmount <= 0) {
+        continue;
+      }
+      count += 1;
     }
     return count;
+  },
+});
+
+/** Monthly S2MBO fee status for location matériel fournisseurs. */
+export const monthlyFeeStatus = query({
+  args: {},
+  handler: async (ctx) => {
+    const { supplier } = await requireSupplierStaff(ctx);
+    const partnerKind = resolveSupplierPartnerKind(supplier) ?? "materiel";
+    if (partnerKind !== "materiel") {
+      return null;
+    }
+
+    const amount = supplier.monthlyFeeMad ?? 0;
+    const paidUntil = supplier.monthlyFeePaidUntil ?? null;
+    const now = Date.now();
+    const isPaid = paidUntil != null && paidUntil >= now;
+
+    const payments = await ctx.db
+      .query("supplierMonthlyFeePayments")
+      .withIndex("by_supplierId", (q) => q.eq("supplierId", supplier._id))
+      .collect();
+
+    return {
+      amount,
+      paidUntil,
+      isPaid,
+      isConfigured: amount > 0,
+      recentPayments: payments
+        .sort((a, b) => b.paidAt - a.paidAt)
+        .slice(0, 12)
+        .map((payment) => ({
+          id: payment._id,
+          amount: payment.amount,
+          periodStart: payment.periodStart,
+          periodEnd: payment.periodEnd,
+          paidAt: payment.paidAt,
+          paymentMethod: payment.paymentMethod,
+          paymentLabel: commissionPaymentLabel(payment.paymentMethod),
+        })),
+    };
   },
 });
 

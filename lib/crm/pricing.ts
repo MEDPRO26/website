@@ -48,3 +48,8 @@ export function commissionFromQuote(args: {
 export function formatMad(amount: number) {
   return `${amount.toLocaleString("fr-FR")} MAD`;
 }
+
+/** Monthly S2MBO fee for location matériel, e.g. "200 DH / mois". */
+export function formatDhPerMonth(amount: number) {
+  return `${amount.toLocaleString("fr-FR")} DH / mois`;
+}

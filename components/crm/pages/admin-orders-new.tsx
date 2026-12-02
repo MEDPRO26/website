@@ -61,7 +61,7 @@ const CITIES = MOROCCO_CITY_OPTIONS;
 
 type AssignmentMode = "create_only" | "assign_self" | "assign_staff";
 
-const EMPTY_TIME_SLOT: TimeSlotInput = { from: "", to: "" };
+const EMPTY_TIME_SLOT: TimeSlotInput = { from: "", to: "", allDay: false };
 
 type FormState = {
   source: string;
@@ -652,41 +652,87 @@ export function AdminOrdersNewPage() {
                   {form.timeSlots.map((slot, index) => (
                     <div
                       key={`time-slot-${index}`}
-                      className="flex flex-col gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 sm:flex-row sm:items-center"
+                      className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3"
                     >
-                      <div className="flex flex-1 items-center gap-3">
-                        <span className="w-8 shrink-0 text-sm text-muted-foreground">
-                          De
-                        </span>
-                        <FrenchTimePicker
-                          value={slot.from}
-                          onChange={(value) => updateTimeSlot(index, { from: value })}
-                          className="flex-1"
-                        />
-                      </div>
-                      <div className="flex flex-1 items-center gap-3">
-                        <span className="w-8 shrink-0 text-sm text-muted-foreground">
-                          à
-                        </span>
-                        <FrenchTimePicker
-                          value={slot.to}
-                          min={slot.from || undefined}
-                          onChange={(value) => updateTimeSlot(index, { to: value })}
-                          className="flex-1"
-                        />
-                      </div>
-                      {form.timeSlots.length > 1 ? (
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="shrink-0 text-muted-foreground hover:text-destructive"
-                          onClick={() => removeTimeSlot(index)}
-                          aria-label={`Supprimer le créneau ${index + 1}`}
+                          size="sm"
+                          variant={slot.allDay ? "default" : "outline"}
+                          className="rounded-lg"
+                          onClick={() =>
+                            updateTimeSlot(index, {
+                              allDay: true,
+                              from: "",
+                              to: "",
+                            })
+                          }
                         >
-                          <Trash2 className="size-4" />
+                          24/24
                         </Button>
-                      ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={!slot.allDay ? "default" : "outline"}
+                          className="rounded-lg"
+                          onClick={() =>
+                            updateTimeSlot(index, { allDay: false })
+                          }
+                        >
+                          Horaire précis
+                        </Button>
+                        {form.timeSlots.length > 1 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="ml-auto shrink-0 text-muted-foreground hover:text-destructive"
+                            onClick={() => removeTimeSlot(index)}
+                            aria-label={`Supprimer le créneau ${index + 1}`}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                      {slot.allDay ? (
+                        <p className="text-sm text-muted-foreground">
+                          Disponibilité toute la journée (24/24).
+                        </p>
+                      ) : (
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                          <div className="flex flex-1 items-center gap-3">
+                            <span className="w-8 shrink-0 text-sm text-muted-foreground">
+                              De
+                            </span>
+                            <FrenchTimePicker
+                              value={slot.from}
+                              onChange={(value) =>
+                                updateTimeSlot(index, {
+                                  from: value,
+                                  allDay: false,
+                                })
+                              }
+                              className="flex-1"
+                            />
+                          </div>
+                          <div className="flex flex-1 items-center gap-3">
+                            <span className="w-8 shrink-0 text-sm text-muted-foreground">
+                              à
+                            </span>
+                            <FrenchTimePicker
+                              value={slot.to}
+                              min={slot.from || undefined}
+                              onChange={(value) =>
+                                updateTimeSlot(index, {
+                                  to: value,
+                                  allDay: false,
+                                })
+                              }
+                              className="flex-1"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                   <Button

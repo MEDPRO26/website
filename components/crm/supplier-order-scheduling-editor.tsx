@@ -11,9 +11,10 @@ import { Label } from "@/components/ui/label";
 import { FrenchDatePicker } from "@/components/ui/french-date-picker";
 import { FrenchTimePicker } from "@/components/ui/french-time-picker";
 import {
+  ALL_DAY_SLOT_LABEL,
   formatDesiredDateRange,
   formatDurationFromDateRange,
-  formatTimeSlotRange,
+  formatTimeSlotInput,
   parseDesiredDateRangeToIso,
   parseSlotToTimeSlotInput,
   validateDesiredDateRange,
@@ -40,6 +41,7 @@ export function SupplierOrderSchedulingEditor({
   const [dateTo, setDateTo] = useState("");
   const [timeFrom, setTimeFrom] = useState("");
   const [timeTo, setTimeTo] = useState("");
+  const [allDay, setAllDay] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -47,6 +49,7 @@ export function SupplierOrderSchedulingEditor({
     const times = parseSlotToTimeSlotInput(slot);
     setDateFrom(from);
     setDateTo(to);
+    setAllDay(times.allDay === true);
     setTimeFrom(times.from);
     setTimeTo(times.to);
   }, [desiredDate, slot]);
@@ -58,7 +61,7 @@ export function SupplierOrderSchedulingEditor({
       return;
     }
 
-    const timeError = validateTimeSlotRange(timeFrom, timeTo);
+    const timeError = validateTimeSlotRange(timeFrom, timeTo, allDay);
     if (timeError) {
       toast.error(timeError);
       return;
@@ -69,13 +72,17 @@ export function SupplierOrderSchedulingEditor({
       return;
     }
 
-    if (!timeFrom.trim() || !timeTo.trim()) {
+    if (!allDay && (!timeFrom.trim() || !timeTo.trim())) {
       toast.error("Indiquez le créneau horaire confirmé avec le client.");
       return;
     }
 
     const formattedDate = formatDesiredDateRange(dateFrom, dateTo);
-    const formattedSlot = formatTimeSlotRange(timeFrom, timeTo);
+    const formattedSlot = formatTimeSlotInput({
+      from: timeFrom,
+      to: timeTo,
+      allDay,
+    });
     const duration = formatDurationFromDateRange(dateFrom, dateTo);
 
     if (!formattedDate || !formattedSlot || !duration) {
@@ -146,34 +153,64 @@ export function SupplierOrderSchedulingEditor({
             </div>
           </div>
 
-          <div>
+          <div className="space-y-3">
             <Label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               <Clock className="size-3.5" />
               Créneau horaire *
             </Label>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="flex flex-1 items-center gap-3">
-                <span className="w-8 shrink-0 text-sm text-muted-foreground">
-                  De
-                </span>
-                <FrenchTimePicker
-                  value={timeFrom}
-                  onChange={setTimeFrom}
-                  className="flex-1"
-                />
-              </div>
-              <div className="flex flex-1 items-center gap-3">
-                <span className="w-8 shrink-0 text-sm text-muted-foreground">
-                  à
-                </span>
-                <FrenchTimePicker
-                  value={timeTo}
-                  min={timeFrom || undefined}
-                  onChange={setTimeTo}
-                  className="flex-1"
-                />
-              </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={allDay ? "default" : "outline"}
+                className="rounded-lg"
+                onClick={() => {
+                  setAllDay(true);
+                  setTimeFrom("");
+                  setTimeTo("");
+                }}
+              >
+                {ALL_DAY_SLOT_LABEL}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={!allDay ? "default" : "outline"}
+                className="rounded-lg"
+                onClick={() => setAllDay(false)}
+              >
+                Horaire précis
+              </Button>
             </div>
+            {allDay ? (
+              <p className="text-sm text-muted-foreground">
+                Disponibilité toute la journée ({ALL_DAY_SLOT_LABEL}).
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="flex flex-1 items-center gap-3">
+                  <span className="w-8 shrink-0 text-sm text-muted-foreground">
+                    De
+                  </span>
+                  <FrenchTimePicker
+                    value={timeFrom}
+                    onChange={setTimeFrom}
+                    className="flex-1"
+                  />
+                </div>
+                <div className="flex flex-1 items-center gap-3">
+                  <span className="w-8 shrink-0 text-sm text-muted-foreground">
+                    à
+                  </span>
+                  <FrenchTimePicker
+                    value={timeTo}
+                    min={timeFrom || undefined}
+                    onChange={setTimeTo}
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <Button

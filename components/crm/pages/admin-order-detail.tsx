@@ -342,10 +342,19 @@ export function AdminOrderDetailPage({ orderId }: AdminOrderDetailPageProps) {
             />
           </SectionCard>
 
-          <SectionCard tone="quote" icon={Receipt} title="Prix fournisseur & commission S2MBO">
+          <SectionCard
+            tone="quote"
+            icon={Receipt}
+            title={
+              /location/i.test(data.order.type)
+                ? "Prix fournisseur (abonnement mensuel S2MBO)"
+                : "Prix fournisseur & commission S2MBO"
+            }
+          >
             <OrderQuotePanel
               orderId={data.order._id}
               supplierId={data.order.supplierId}
+              orderType={data.order.type}
             />
           </SectionCard>
 

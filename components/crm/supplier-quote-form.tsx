@@ -10,15 +10,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatMad, supplierTotal } from "@/lib/crm/pricing";
+import { formatDhPerMonth, formatMad, supplierTotal } from "@/lib/crm/pricing";
 import {
   estimatePrestationTotalHours,
+  isLocationOrderType,
   isServiceOrderType,
   parseDurationDays,
   parseSlotHoursPerDay,
   prestationModeLabel,
   type PrestationPricingMode,
 } from "@/lib/crm/order-scheduling";
+import { useSupplierSession } from "@/hooks/use-supplier-session";
 import { cn } from "@/lib/utils";
 
 type SupplierQuoteFormProps = {
@@ -63,8 +65,10 @@ export function SupplierQuoteForm({
   const submitQuote = useMutation(api.supplierPortal.submitQuote);
   const markUnavailable = useMutation(api.supplierPortal.markUnavailable);
   const cancelByClient = useMutation(api.supplierPortal.cancelByClient);
+  const { supplier } = useSupplierSession();
 
   const isService = isServiceOrderType(orderType);
+  const isLocation = isLocationOrderType(orderType);
   const durationDays = parseDurationDays(orderDuration);
   const hoursPerDay = parseSlotHoursPerDay(orderSlot);
   const estimatedTotalHours = estimatePrestationTotalHours(
@@ -108,6 +112,13 @@ export function SupplierQuoteForm({
         setQuantity(defaultQuantityForMode(pricingMode));
         setQuantityTouched(false);
       }
+      if (
+        isLocation &&
+        supplier?.monthlyFeeMad != null &&
+        supplier.monthlyFeeMad > 0
+      ) {
+        setCommissionAmount(String(supplier.monthlyFeeMad));
+      }
       return;
     }
     setBasePrice(String(existingQuote.basePrice));
@@ -115,9 +126,11 @@ export function SupplierQuoteForm({
     setInstallFee(String(existingQuote.installFee));
     setOtherFee(String(existingQuote.otherFee));
     setCommissionAmount(
-      existingQuote.commissionAmount !== undefined
-        ? String(existingQuote.commissionAmount)
-        : ""
+      isLocation && supplier?.monthlyFeeMad != null && supplier.monthlyFeeMad > 0
+        ? String(supplier.monthlyFeeMad)
+        : existingQuote.commissionAmount !== undefined
+          ? String(existingQuote.commissionAmount)
+          : ""
     );
     setNotes(existingQuote.notes ?? "");
     setServiceInclusions(existingQuote.serviceInclusions ?? "");
@@ -137,7 +150,14 @@ export function SupplierQuoteForm({
       setQuantityTouched(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per quote
-  }, [existingQuote, isService, durationDays, estimatedTotalHours]);
+  }, [
+    existingQuote,
+    isService,
+    isLocation,
+    supplier?.monthlyFeeMad,
+    durationDays,
+    estimatedTotalHours,
+  ]);
 
   useEffect(() => {
     if (!isService || isSubmitted || existingQuote || quantityTouched) {
@@ -179,10 +199,14 @@ export function SupplierQuoteForm({
       otherFee: isService ? 0 : Number(otherFee) || 0,
     });
     const commission = Number(commissionAmount) || 0;
-    const supplierKeep = Math.max(0, total - commission);
+    // Location: monthly fee is not deducted from this order.
+    const supplierKeep = isLocation
+      ? total
+      : Math.max(0, total - commission);
     return { total, commission, clientPrice: total, supplierKeep, resolvedBase };
   }, [
     isService,
+    isLocation,
     computedServiceTotal,
     basePrice,
     deliveryFee,
@@ -288,9 +312,11 @@ export function SupplierQuoteForm({
 
     if (!commissionAmount.trim() || Number.isNaN(commission) || commission <= 0) {
       toast.error(
-        isService
-          ? "L'honoraire de S2MBO est obligatoire. Indiquez le montant en MAD avant de confirmer la prestation."
-          : "L'honoraire de S2MBO est obligatoire. Indiquez le montant en MAD avant de confirmer la livraison."
+        isLocation
+          ? "Indiquez l'honoraire mensuel S2MBO (MAD) que vous reversez chaque mois."
+          : isService
+            ? "L'honoraire de S2MBO est obligatoire. Indiquez le montant en MAD avant de confirmer la prestation."
+            : "L'honoraire de S2MBO est obligatoire. Indiquez le montant en MAD avant de confirmer la livraison."
       );
       return;
     }
@@ -578,25 +604,35 @@ export function SupplierQuoteForm({
       )}
 
       <div>
-        <Label className={fieldLabelClass}>Honoraire de S2MBO *</Label>
+        <Label className={fieldLabelClass}>
+          {isLocation ? "Honoraire mensuel S2MBO *" : "Honoraire de S2MBO *"}
+        </Label>
         <div className="relative">
           <Input
             type="number"
             min={0}
-            className={priceInputClass}
+            className={cn(priceInputClass, isLocation && "pr-24")}
             value={commissionAmount}
             disabled={isSubmitted}
             onChange={(e) => setCommissionAmount(e.target.value)}
-            placeholder="Ex. 180"
+            placeholder={isLocation ? "Ex. 200" : "Ex. 180"}
           />
-          {isSidebar ? (
+          {isLocation ? (
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">
+              DH / mois
+            </span>
+          ) : isSidebar ? (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
               MAD
             </span>
           ) : null}
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
-          Montant reversé à S2MBO pour cette commande.
+          {isLocation
+            ? commissionAmount && Number(commissionAmount) > 0
+              ? `Vous reversez ${formatDhPerMonth(Number(commissionAmount))} à S2MBO (pas déduit de cette commande).`
+              : "Montant que vous reversez à S2MBO chaque mois (pas déduit de cette commande)."
+            : "Montant reversé à S2MBO pour cette commande."}
         </p>
       </div>
 
@@ -641,8 +677,12 @@ export function SupplierQuoteForm({
           <Row label="Sous-total" value={formatMad(preview.total)} />
         )}
         <Row
-          label="Honoraire de S2MBO"
-          value={formatMad(preview.commission)}
+          label={isLocation ? "Honoraire mensuel S2MBO" : "Honoraire de S2MBO"}
+          value={
+            isLocation
+              ? `${formatDhPerMonth(preview.commission)}`
+              : formatMad(preview.commission)
+          }
         />
         <Row
           label="Votre part"
@@ -657,7 +697,9 @@ export function SupplierQuoteForm({
           />
         </div>
         <p className="pt-1 text-xs text-muted-foreground">
-          Vous conservez {formatMad(preview.supplierKeep)} après honoraire.
+          {isLocation
+            ? `Honoraire mensuel déclaré : ${formatDhPerMonth(preview.commission)} — non déduit de cette location.`
+            : `Vous conservez ${formatMad(preview.supplierKeep)} après honoraire.`}
         </p>
       </div>
 

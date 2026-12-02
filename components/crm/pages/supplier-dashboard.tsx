@@ -13,6 +13,7 @@ import {
   Package,
   TrendingUp,
   Truck,
+  Wallet,
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -460,6 +461,8 @@ export function SupplierDashboardPage() {
         </Select>
       </div>
 
+      {!isSoinsPortal ? <SupplierMonthlyFeeBanner /> : null}
+
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <DashboardStatCard
           label="Nouvelles demandes"
@@ -672,5 +675,56 @@ export function SupplierDashboardPage() {
         </Card>
       </div>
     </div>
+  );
+}
+
+function SupplierMonthlyFeeBanner() {
+  const monthly = useQuery(api.supplierPortal.monthlyFeeStatus, {});
+
+  if (monthly === undefined || monthly === null) {
+    return null;
+  }
+
+  const paidLabel =
+    monthly.isPaid && monthly.paidUntil
+      ? `Payé jusqu'au ${new Date(monthly.paidUntil).toLocaleDateString("fr-FR")}`
+      : monthly.isConfigured
+        ? "Abonnement à régler"
+        : "Abonnement non encore configuré";
+
+  return (
+    <Card
+      className={cn(
+        "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between",
+        monthly.isConfigured && !monthly.isPaid
+          ? "border-amber-200 bg-amber-50/80"
+          : "border-border/70 bg-muted/20"
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          className={cn(
+            "grid size-10 place-items-center rounded-xl",
+            monthly.isPaid
+              ? "bg-success/10 text-success"
+              : "bg-status-error/10 text-status-error"
+          )}
+        >
+          <Wallet className="size-5" />
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-foreground">
+            Abonnement mensuel S2MBO
+            {monthly.isConfigured ? ` · ${formatMad(monthly.amount)} MAD` : ""}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Location matériel — pas d&apos;honoraire par commande. {paidLabel}.
+          </p>
+        </div>
+      </div>
+      <Button asChild size="sm" variant="outline" className="shrink-0 rounded-xl">
+        <Link href="/supplier/commissions">Voir Honoraires</Link>
+      </Button>
+    </Card>
   );
 }

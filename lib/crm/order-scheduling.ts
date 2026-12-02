@@ -10,6 +10,25 @@ export function isServiceOrderType(type?: string | null) {
   );
 }
 
+/** Rental of medical equipment (location matériel). */
+export function isLocationOrderType(type?: string | null) {
+  const lower = (type ?? "").toLowerCase();
+  return lower.includes("location") && !isServiceOrderType(type);
+}
+
+/** Label stored on orders when the créneau is all-day availability. */
+export const ALL_DAY_SLOT_LABEL = "24/24";
+
+export function isAllDaySlotLabel(slot?: string | null) {
+  const normalized = (slot ?? "").trim().toLowerCase().replace(/\s+/g, "");
+  return (
+    normalized === "24/24" ||
+    normalized === "24h/24" ||
+    normalized === "24h24" ||
+    normalized === "24-24"
+  );
+}
+
 /** Duration, desired date and time slot apply to rental and care services, not product sales. */
 export function orderShowsSchedulingFields(type: string) {
   const lower = type.toLowerCase();
@@ -177,10 +196,19 @@ export function parseSlotHoursPerDay(slot?: string | null): number | null {
     return null;
   }
 
+  if (isAllDaySlotLabel(slot)) {
+    return 24;
+  }
+
   let totalHours = 0;
   let matched = false;
 
   for (const part of slot.split(/\s*;\s*/)) {
+    if (isAllDaySlotLabel(part)) {
+      totalHours += 24;
+      matched = true;
+      continue;
+    }
     const range = part.match(
       /(?:de\s+)?(\d{1,2}(?:[h:]\d{1,2})?)\s+(?:à|a|[-–—])\s+(\d{1,2}(?:[h:]\d{1,2})?)/i
     );
@@ -268,11 +296,15 @@ export function parseDesiredDateRangeToIso(desiredDate?: string | null): {
   return { from: single ?? "", to: single ?? "" };
 }
 
-/** Parse `de 8h18 à 21h18` into time picker values (`08:18`). */
+/** Parse `de 8h18 à 21h18` or `24/24` into time picker values. */
 export function parseSlotToTimeSlotInput(slot?: string | null): TimeSlotInput {
-  const empty = { from: "", to: "" };
+  const empty = { from: "", to: "", allDay: false };
   if (!slot?.trim()) {
     return empty;
+  }
+
+  if (isAllDaySlotLabel(slot)) {
+    return { from: "", to: "", allDay: true };
   }
 
   const range = slot.match(
@@ -297,6 +329,7 @@ export function parseSlotToTimeSlotInput(slot?: string | null): TimeSlotInput {
   return {
     from: toHhmm(fromMinutes),
     to: toHhmm(toMinutes),
+    allDay: false,
   };
 }
 
@@ -338,11 +371,20 @@ export function formatTimeSlotRange(from: string, to: string) {
 export type TimeSlotInput = {
   from: string;
   to: string;
+  /** When true, créneau is stored/displayed as 24/24. */
+  allDay?: boolean;
 };
+
+export function formatTimeSlotInput(slot: TimeSlotInput) {
+  if (slot.allDay) {
+    return ALL_DAY_SLOT_LABEL;
+  }
+  return formatTimeSlotRange(slot.from, slot.to);
+}
 
 export function formatTimeSlots(slots: TimeSlotInput[]) {
   const parts = slots
-    .map((slot) => formatTimeSlotRange(slot.from, slot.to))
+    .map((slot) => formatTimeSlotInput(slot))
     .filter((part): part is string => Boolean(part));
 
   if (parts.length === 0) {
@@ -352,7 +394,14 @@ export function formatTimeSlots(slots: TimeSlotInput[]) {
   return parts.join(" ; ");
 }
 
-export function validateTimeSlotRange(from: string, to: string): string | null {
+export function validateTimeSlotRange(
+  from: string,
+  to: string,
+  allDay = false
+): string | null {
+  if (allDay) {
+    return null;
+  }
   const start = from.trim();
   const end = to.trim();
   if (!start && !end) {
@@ -372,7 +421,11 @@ export function validateTimeSlotRange(from: string, to: string): string | null {
 
 export function validateTimeSlots(slots: TimeSlotInput[]): string | null {
   for (let index = 0; index < slots.length; index += 1) {
-    const error = validateTimeSlotRange(slots[index].from, slots[index].to);
+    const error = validateTimeSlotRange(
+      slots[index].from,
+      slots[index].to,
+      slots[index].allDay === true
+    );
     if (error) {
       return slots.length > 1 ? `Créneau ${index + 1} : ${error}` : error;
     }

@@ -148,6 +148,12 @@ export default defineSchema({
      */
     pwaInstallPromptDismissed: v.optional(v.boolean()),
     pwaInstallPromptDismissedAt: v.optional(v.number()),
+    /**
+     * Location matériel: fixed monthly S2MBO fee (MAD) instead of per-order commission.
+     */
+    monthlyFeeMad: v.optional(v.number()),
+    /** End of the last paid monthly period (timestamp). */
+    monthlyFeePaidUntil: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -155,6 +161,22 @@ export default defineSchema({
     .index("by_city", ["city"])
     .index("by_name", ["name"])
     .index("by_partnerKind", ["partnerKind"]),
+
+  /** History of monthly S2MBO fee payments by matériel fournisseurs. */
+  supplierMonthlyFeePayments: defineTable({
+    supplierId: v.id("suppliers"),
+    amount: v.number(),
+    periodStart: v.number(),
+    periodEnd: v.number(),
+    paidAt: v.number(),
+    paymentMethod: commissionPaymentMethodValidator,
+    receiptStorageId: v.optional(v.id("_storage")),
+    note: v.optional(v.string()),
+    recordedByStaffId: v.optional(v.id("staff")),
+    createdAt: v.number(),
+  })
+    .index("by_supplierId", ["supplierId"])
+    .index("by_paidAt", ["paidAt"]),
 
   supplierInvitations: defineTable({
     token: v.string(),

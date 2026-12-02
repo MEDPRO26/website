@@ -4,6 +4,7 @@ import { requireAdminPermission } from "./lib/authz";
 import { getQuotePricing } from "./lib/quotePricing";
 import { logAudit } from "./lib/auditLog";
 import { commissionPaymentLabel } from "../lib/crm/commission-payment";
+import { isLocationOrderType } from "../lib/crm/order-scheduling";
 
 export const list = query({
   args: {},
@@ -20,13 +21,20 @@ export const list = query({
         if (order?.status === "annulee" || order?.status !== "terminee") {
           return null;
         }
+        // Location matériel uses monthly S2MBO fee — exclude from per-order list.
+        if (order && isLocationOrderType(order.type)) {
+          return null;
+        }
+        const pricing = getQuotePricing(quote);
+        if (pricing.commissionAmount <= 0) {
+          return null;
+        }
         const supplier = await ctx.db.get(quote.supplierId);
         const offers = await ctx.db
           .query("clientOffers")
           .withIndex("by_orderId", (q) => q.eq("orderId", quote.orderId))
           .collect();
         const latestOffer = offers.sort((a, b) => b.updatedAt - a.updatedAt)[0];
-        const pricing = getQuotePricing(quote);
 
         return {
           quoteId: quote._id,
@@ -73,7 +81,13 @@ export const stats = query({
       if (order?.status !== "terminee") {
         continue;
       }
+      if (isLocationOrderType(order.type)) {
+        continue;
+      }
       const pricing = getQuotePricing(quote);
+      if (pricing.commissionAmount <= 0) {
+        continue;
+      }
       totalCommission += pricing.commissionAmount;
       quoteCount += 1;
 

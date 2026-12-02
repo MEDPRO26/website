@@ -6,14 +6,21 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useAdminSession } from "@/hooks/use-admin-session";
 import { Tag } from "@/components/dashboard/status-badge";
 import { Separator } from "@/components/ui/separator";
-import { formatMad } from "@/lib/crm/pricing";
+import { formatDhPerMonth, formatMad } from "@/lib/crm/pricing";
+import { isLocationOrderType } from "@/lib/crm/order-scheduling";
 
 type OrderQuotePanelProps = {
   orderId: Id<"orders">;
   supplierId?: Id<"suppliers">;
+  orderType?: string;
 };
 
-export function OrderQuotePanel({ orderId, supplierId }: OrderQuotePanelProps) {
+export function OrderQuotePanel({
+  orderId,
+  supplierId,
+  orderType,
+}: OrderQuotePanelProps) {
+  const isLocation = isLocationOrderType(orderType);
   const { canQueryAdmin } = useAdminSession();
   const quoteData = useQuery(
     api.quotes.getForOrder,
@@ -67,14 +74,16 @@ export function OrderQuotePanel({ orderId, supplierId }: OrderQuotePanelProps) {
   const pricing = quoteData.pricing;
   const waitingForSupplier = !quote || quote.status !== "submitted";
   const usesDeclaredCommission = pricing?.usesDeclaredCommission ?? false;
+  const monthlyFee = quoteData.supplier?.monthlyFeeMad ?? 0;
 
   if (waitingForSupplier) {
     return (
       <div className="rounded-lg border border-dashed border-warning/40 bg-warning-soft/30 p-4 text-sm">
         <p className="font-medium text-foreground">En attente du prix fournisseur</p>
         <p className="mt-1 text-muted-foreground">
-          {quoteData.supplier?.name ?? "Le fournisseur"} doit confirmer son prix et
-          la commission depuis l&apos;espace <strong>/supplier</strong>.
+          {quoteData.supplier?.name ?? "Le fournisseur"} doit confirmer son prix
+          {isLocation ? "" : " et la commission"} depuis l&apos;espace{" "}
+          <strong>/supplier</strong>.
         </p>
       </div>
     );
@@ -88,15 +97,31 @@ export function OrderQuotePanel({ orderId, supplierId }: OrderQuotePanelProps) {
         <Row label="Installation" value={formatMad(quote!.installFee)} />
         <Row label="Autres frais" value={formatMad(quote!.otherFee)} />
         <Separator />
-        <Row
-          label={
-            usesDeclaredCommission
-              ? "Commission S2MBO (déclarée)"
-              : `Commission S2MBO (${pricing!.commissionPct} %)`
-          }
-          value={formatMad(pricing!.commissionAmount)}
-          highlight
-        />
+        {isLocation ? (
+          <>
+            {monthlyFee ? (
+              <Row
+                label="Abonnement S2MBO"
+                value={`${formatDhPerMonth(monthlyFee)}`}
+                highlight
+              />
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Location matériel — pas de commission par commande. Le fournisseur
+              reverse un abonnement mensuel S2MBO.
+            </p>
+          </>
+        ) : (
+          <Row
+            label={
+              usesDeclaredCommission
+                ? "Commission S2MBO (déclarée)"
+                : `Commission S2MBO (${pricing!.commissionPct} %)`
+            }
+            value={formatMad(pricing!.commissionAmount)}
+            highlight
+          />
+        )}
         {quote!.notes ? (
           <p className="pt-2 text-xs italic text-muted-foreground">
             Note fournisseur : {quote!.notes}
@@ -105,7 +130,9 @@ export function OrderQuotePanel({ orderId, supplierId }: OrderQuotePanelProps) {
         <p className="text-xs text-muted-foreground">
           Confirmé par {quoteData.supplier?.name}
         </p>
-        {quote!.commissionPaidAt ? (
+        {isLocation ? (
+          <Tag tone="info">Abonnement mensuel</Tag>
+        ) : quote!.commissionPaidAt ? (
           <Tag tone="success">Commission réglée</Tag>
         ) : (
           <Tag tone="warning">Commission en attente</Tag>
@@ -122,15 +149,28 @@ export function OrderQuotePanel({ orderId, supplierId }: OrderQuotePanelProps) {
             </p>
             <p className="mt-1 text-sm text-white/80">Dirhams</p>
           </div>
-          <div className="border-t border-white/15 pt-4">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
-              Commission S2MBO
-            </p>
-            <p className="mt-2 font-mono text-2xl font-bold leading-none text-white">
-              {formatMad(pricing!.commissionAmount).replace(" MAD", "")}
-            </p>
-            <p className="mt-1 text-sm text-white/80">Dirhams</p>
-          </div>
+          {!isLocation ? (
+            <div className="border-t border-white/15 pt-4">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
+                Commission S2MBO
+              </p>
+              <p className="mt-2 font-mono text-2xl font-bold leading-none text-white">
+                {formatMad(pricing!.commissionAmount).replace(" MAD", "")}
+              </p>
+              <p className="mt-1 text-sm text-white/80">Dirhams</p>
+            </div>
+          ) : (
+            <div className="border-t border-white/15 pt-4">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
+                S2MBO
+              </p>
+              <p className="mt-2 text-sm font-semibold text-white/90">
+                {monthlyFee
+                  ? `${formatDhPerMonth(monthlyFee)}`
+                  : "Abonnement mensuel"}
+              </p>
+            </div>
+          )}
         </div>
         <div className="mt-4 h-1 rounded-full bg-brand" />
       </div>
