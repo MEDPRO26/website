@@ -87,7 +87,15 @@ export const metadata: Metadata = {
   },
   robots: getRobotsMetadata(),
   category: "healthcare marketplace",
-  icons: {
+  icons: process.env.NODE_ENV === "development" ? {
+    icon: [{
+      url: "/favicon-512.png?v=sos-sante-dev-20261204",
+      sizes: "512x512",
+      type: "image/png",
+    }],
+    apple: LOGO.apple,
+    shortcut: "/favicon-512.png?v=sos-sante-dev-20261204",
+  } : {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
       { url: LOGO.favicon, sizes: "32x32", type: "image/png" },

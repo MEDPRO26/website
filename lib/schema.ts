@@ -1,4 +1,5 @@
 import { BUSINESS_PROFILES } from "./business-profiles";
+import { SOCIAL_PROFILES } from "./social-profiles";
 import { LOGO, SITE_NAME, SITE_URL_DEFAULT } from "@/lib/brand";
 import { ABOUT_DEFINITION, ABOUT_PATH } from "@/lib/about-content";
 import { activeCities, getCityBySlug } from "@/lib/cities";
@@ -37,7 +38,10 @@ export function organizationSchema() {
     "@id": `${siteUrl}/#organization`,
     name: SITE_NAME,
     alternateName: ["SOS sante", "sossante.ma"],
-    sameAs: Object.values(BUSINESS_PROFILES).map(profile => profile.url),
+    sameAs: [
+      ...Object.values(BUSINESS_PROFILES).map(profile => profile.url),
+      ...SOCIAL_PROFILES.map(profile => profile.url),
+    ],
     department: ["agadir", "casablanca"].map(city => ({ "@id": `${siteUrl}/#localbusiness-${city}` })),
     url: siteUrl,
     logo: `${siteUrl}${LOGO.default}`,
