@@ -257,6 +257,8 @@ export default defineSchema({
     commissionPct: v.number(),
     commissionAmount: v.optional(v.number()),
     commissionPaidAt: v.optional(v.number()),
+    commissionRecurringStartDate: v.optional(v.string()),
+    commissionRecurringEndDate: v.optional(v.union(v.string(), v.null())),
     commissionPaymentMethod: v.optional(commissionPaymentMethodValidator),
     commissionReceiptStorageId: v.optional(v.id("_storage")),
     /** Prestation pricing: hour / day / flat forfait. */
@@ -276,7 +278,28 @@ export default defineSchema({
   })
     .index("by_orderId", ["orderId"])
     .index("by_supplierId", ["supplierId"])
-    .index("by_orderId_supplierId", ["orderId", "supplierId"]),
+    .index("by_orderId_supplierId", ["orderId", "supplierId"])
+    .index("by_status", ["status"])
+    .index("by_updatedAt", ["updatedAt"]),
+
+  /** One settlement per order and monthly billing anniversary. Legacy quote payments remain intact. */
+  orderCommissionPayments: defineTable({
+    quoteId: v.id("orderSupplierQuotes"),
+    orderId: v.id("orders"),
+    periodDate: v.string(),
+    periodMonth: v.string(),
+    amount: v.number(),
+    paidAt: v.number(),
+    recordedByStaffId: v.id("staff"),
+    paymentMethod: v.optional(commissionPaymentMethodValidator),
+    receiptStorageId: v.optional(v.id("_storage")),
+    voidedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_quoteId_periodDate", ["quoteId", "periodDate"])
+    .index("by_quoteId_periodMonth", ["quoteId", "periodMonth"])
+    .index("by_periodMonth", ["periodMonth"])
+    .index("by_paidAt", ["paidAt"]),
 
   supplierMissedOrders: defineTable({
     supplierId: v.id("suppliers"),
@@ -311,7 +334,9 @@ export default defineSchema({
     sentAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_orderId", ["orderId"]),
+  })
+    .index("by_orderId", ["orderId"])
+    .index("by_orderId_updatedAt", ["orderId", "updatedAt"]),
 
   complaints: defineTable({
     ref: v.string(),

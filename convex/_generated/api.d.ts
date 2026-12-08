@@ -17,6 +17,7 @@ import type * as authAdmin from "../authAdmin.js";
 import type * as authSession from "../authSession.js";
 import type * as blogArticles from "../blogArticles.js";
 import type * as cmsPages from "../cmsPages.js";
+import type * as commissionOverview from "../commissionOverview.js";
 import type * as commissions from "../commissions.js";
 import type * as complaints from "../complaints.js";
 import type * as conversations from "../conversations.js";
@@ -54,6 +55,7 @@ import type * as lib_whatsappConversationRouting from "../lib/whatsappConversati
 import type * as lib_whatsappOutbound from "../lib/whatsappOutbound.js";
 import type * as lib_whatsappOutboundConversation from "../lib/whatsappOutboundConversation.js";
 import type * as notifications from "../notifications.js";
+import type * as orderCommissionOverview from "../orderCommissionOverview.js";
 import type * as orders from "../orders.js";
 import type * as platformSettings from "../platformSettings.js";
 import type * as presence from "../presence.js";
@@ -67,6 +69,7 @@ import type * as staffInvitations from "../staffInvitations.js";
 import type * as statistics from "../statistics.js";
 import type * as supplierInvitations from "../supplierInvitations.js";
 import type * as supplierNotifications from "../supplierNotifications.js";
+import type * as supplierOrderCommissions from "../supplierOrderCommissions.js";
 import type * as supplierPortal from "../supplierPortal.js";
 import type * as supplierTimeouts from "../supplierTimeouts.js";
 import type * as suppliers from "../suppliers.js";
@@ -92,6 +95,7 @@ declare const fullApi: ApiFromModules<{
   authSession: typeof authSession;
   blogArticles: typeof blogArticles;
   cmsPages: typeof cmsPages;
+  commissionOverview: typeof commissionOverview;
   commissions: typeof commissions;
   complaints: typeof complaints;
   conversations: typeof conversations;
@@ -129,6 +133,7 @@ declare const fullApi: ApiFromModules<{
   "lib/whatsappOutbound": typeof lib_whatsappOutbound;
   "lib/whatsappOutboundConversation": typeof lib_whatsappOutboundConversation;
   notifications: typeof notifications;
+  orderCommissionOverview: typeof orderCommissionOverview;
   orders: typeof orders;
   platformSettings: typeof platformSettings;
   presence: typeof presence;
@@ -142,6 +147,7 @@ declare const fullApi: ApiFromModules<{
   statistics: typeof statistics;
   supplierInvitations: typeof supplierInvitations;
   supplierNotifications: typeof supplierNotifications;
+  supplierOrderCommissions: typeof supplierOrderCommissions;
   supplierPortal: typeof supplierPortal;
   supplierTimeouts: typeof supplierTimeouts;
   suppliers: typeof suppliers;
