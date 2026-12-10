@@ -128,7 +128,15 @@ const contactSchema = buildGraph(
   })
 );
 
-export default function ContactPage() {
+export default async function ContactPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ville?: string | string[] }>;
+}) {
+  const { ville } = await searchParams;
+  const initialCity = ville === "fes"
+    ? "Fès"
+    : activeCities.find((city) => city.slug === ville)?.name;
   return (
     <>
       <JsonLd data={contactSchema} />
@@ -226,7 +234,7 @@ export default function ContactPage() {
         </section>
 
         {/* Form + info */}
-        <section className="bg-surface-container-low px-4 py-14 sm:px-6 sm:py-20">
+        <section id="demande-devis" className="scroll-mt-28 bg-surface-container-low px-4 py-14 sm:px-6 sm:py-20">
           <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-16">
             <div>
               <span className="mb-3 inline-block text-sm font-semibold uppercase tracking-wider text-primary-container">
@@ -241,7 +249,7 @@ export default function ContactPage() {
                 solution adaptée.
               </p>
 
-              <ContactForm />
+              <ContactForm key={initialCity ?? "default"} initialCity={initialCity} />
             </div>
 
             <div className="space-y-8">

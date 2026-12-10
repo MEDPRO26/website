@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { DisplayBlogPost } from "@/lib/blog-display";
@@ -11,6 +12,8 @@ import {
 import { ABOUT_PATH, ABOUT_SHORT } from "@/lib/about-content";
 import { SITE_NAME } from "@/lib/brand";
 import { scrollableBlogTables } from "@/lib/blog-table-layout";
+import { articlePromoParts, articlePromoForHeading } from "@/lib/article-promotions";
+import { ArticlePromoBanner } from "@/components/article-promo-banner";
 
 function MaterialIcon({
   name,
@@ -117,10 +120,17 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
       </header>
 
       {bodyHtml ? (
-        <div
-          className="blog-prose font-body text-base leading-relaxed text-on-surface-variant sm:text-lg [&_a]:text-primary [&_a]:underline [&_h2]:font-heading [&_h2]:mb-4 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-primary sm:[&_h2]:text-2xl [&_h3]:font-heading [&_h3]:mb-3 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-primary [&_img]:my-6 [&_img]:h-auto [&_img]:w-full [&_img]:rounded-2xl [&_li]:mb-1 [&_ol]:mb-6 [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-5 [&_table]:mb-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-outline-variant/40 [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-outline-variant/40 [&_th]:bg-surface-container-low [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_ul]:mb-6 [&_ul]:ml-5 [&_ul]:list-disc"
-          dangerouslySetInnerHTML={{ __html: bodyHtml }}
-        />
+        articlePromoParts(bodyHtml, post.slug).map((part, index) =>
+          part.type === "promotion" ? (
+            <ArticlePromoBanner key={part.id} id={part.id} />
+          ) : (
+            <div
+              key={`article-section-${index}`}
+              className="blog-prose font-body text-base leading-relaxed text-on-surface-variant sm:text-lg [&_a]:text-primary [&_a]:underline [&_h2]:font-heading [&_h2]:mb-4 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-primary sm:[&_h2]:text-2xl [&_h3]:font-heading [&_h3]:mb-3 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-primary [&_img]:my-6 [&_img]:h-auto [&_img]:w-full [&_img]:rounded-2xl [&_li]:mb-1 [&_ol]:mb-6 [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:mb-5 [&_table]:mb-6 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-outline-variant/40 [&_td]:px-3 [&_td]:py-2 [&_th]:border [&_th]:border-outline-variant/40 [&_th]:bg-surface-container-low [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_ul]:mb-6 [&_ul]:ml-5 [&_ul]:list-disc"
+              dangerouslySetInnerHTML={{ __html: part.html }}
+            />
+          ),
+        )
       ) : (
         <div className="prose prose-lg max-w-none">
           {post.sections?.map((section, index) => {
@@ -134,15 +144,17 @@ export function BlogArticleBody({ post }: { post: DisplayBlogPost }) {
                     {section.content}
                   </p>
                 );
-              case "heading":
+              case "heading": {
+                const promoId = articlePromoForHeading(section.content, post.slug);
                 return (
-                  <h2
-                    key={index}
-                    className="font-heading mb-4 mt-8 text-xl font-semibold text-primary sm:text-2xl"
-                  >
-                    {section.content}
-                  </h2>
+                  <Fragment key={index}>
+                    {promoId ? <ArticlePromoBanner id={promoId} /> : null}
+                    <h2 className="font-heading mb-4 mt-8 text-xl font-semibold text-primary sm:text-2xl">
+                      {section.content}
+                    </h2>
+                  </Fragment>
                 );
+              }
               case "list":
                 return (
                   <ul

@@ -54,13 +54,13 @@ function MaterialIcon({
   );
 }
 
-export default function ContactForm() {
+export default function ContactForm({ initialCity }: { initialCity?: string }) {
   const pathname = usePathname();
   const { submit, isSubmitting } = useSubmitLead();
   const [formStatus, setFormStatus] = useState<"idle" | "success" | "error">(
     "idle"
   );
-  const [formData, setFormData] = useState(initialFormData);
+  const [formData, setFormData] = useState(() => ({ ...initialFormData, city: initialCity ?? initialFormData.city }));
 
   const requestChoices = useMemo(() => {
     if (formData.demandeType === "vente") {
@@ -140,7 +140,7 @@ export default function ContactForm() {
           type="button"
           onClick={() => {
             setFormStatus("idle");
-            setFormData(initialFormData);
+            setFormData({ ...initialFormData, city: initialCity ?? initialFormData.city });
           }}
           className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-container"
         >
@@ -228,6 +228,11 @@ export default function ContactForm() {
                 {city.name}
               </option>
             ))}
+            {initialCity && !activeCities.some((city) => city.name === initialCity) && (
+              <option value={initialCity}>
+                {initialCity} · disponibilité à confirmer
+              </option>
+            )}
           </select>
         </div>
       </div>

@@ -159,11 +159,17 @@ export async function BlogSidebar({
         </ul>
       </details>
 
-      <div className="rounded-2xl border border-surface-container-high bg-white p-5 shadow-sm">
-        <h2 className="font-heading mb-2 text-lg font-semibold text-primary">
+      <details className="group rounded-2xl border border-surface-container-high bg-white p-5 shadow-sm">
+        <summary className="font-heading flex cursor-pointer list-none items-center justify-between text-lg font-semibold text-primary">
           Guides & pages utiles
-        </h2>
-        <p className="font-body mb-4 text-sm text-on-surface-variant">
+          <span
+            className="material-symbols-outlined text-xl transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          >
+            expand_more
+          </span>
+        </summary>
+        <p className="font-body mt-3 mb-4 text-sm text-on-surface-variant">
           Continuez vers nos guides nationaux et les pages disponibles dans
           votre ville.
         </p>
@@ -202,7 +208,7 @@ export async function BlogSidebar({
             </li>
           ))}
         </ul>
-      </div>
+      </details>
     </aside>
   );
 }
