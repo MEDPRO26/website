@@ -41,7 +41,7 @@ export function AdminBottomNav() {
   return (
     <nav
       aria-label="Navigation mobile"
-      className="fixed bottom-0 left-0 z-50 flex h-16 w-full items-center justify-around border-t border-outline-variant bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_10px_rgba(0,0,0,0.05)] md:hidden"
+      className="fixed bottom-0 left-0 z-50 flex h-[calc(3.5rem+env(safe-area-inset-bottom))] w-full items-center justify-around border-t border-outline-variant bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_10px_rgba(0,0,0,0.05)] md:hidden"
     >
       {visibleItems.map((item) => {
         const Icon = item.icon;
@@ -54,7 +54,7 @@ export function AdminBottomNav() {
             key={item.href}
             href={item.href}
             className={cn(
-              "flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors",
+              "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors",
               active ? "text-primary" : "text-muted-foreground hover:text-primary"
             )}
           >
