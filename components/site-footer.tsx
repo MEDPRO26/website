@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import FooterContact, { FooterCopyright } from "@/components/footer-contact";
 import FooterLegalLinks from "@/components/footer-legal-links";
+import FooterSocialLinks from "@/components/footer-social-links";
 import Logo from "@/components/logo";
 import {
   footerCityLinks,
@@ -57,6 +58,7 @@ export default function SiteFooter({ id }: SiteFooterProps) {
           <p className="font-body text-sm leading-relaxed text-on-surface-variant sm:text-base">
             {context.description}
           </p>
+          <FooterSocialLinks />
           {isNational ? (
             <div className="mt-4">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">

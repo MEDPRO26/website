@@ -50,7 +50,7 @@ test("only verified offices receive physical business addresses and no invented 
   const organization = organizationSchema();
   assert.equal(organization.legalName, undefined);
   assert.equal(organization.contactPoint.hoursAvailable, undefined);
-  assert.equal(organization.sameAs.length, 2);
+  assert.equal(organization.sameAs.length, 9);
 });
 
 test("sales and rental sitemaps include every existing product-city route exactly once", () => {
