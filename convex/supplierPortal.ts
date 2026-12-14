@@ -9,6 +9,8 @@ import { resolveOrderClientName } from "./lib/orderClient";
 import { getQuotePricing } from "./lib/quotePricing";
 import { upsertSupplierQuote } from "./lib/submitSupplierQuote";
 import { serviceQuoteForSchedule } from "./lib/rescheduleServiceQuote";
+import { rentalQuoteForSchedule } from "./lib/rescheduleRentalQuote";
+import { canSupplierEditScheduling, normalizeRentalSchedule } from "../lib/crm/supplier-scheduling";
 import { ensureDraftClientOffer } from "./lib/clientOffer";
 import { notifyStaff } from "./lib/notifications";
 import { logAudit } from "./lib/auditLog";
@@ -16,7 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { commissionPaymentMethodValidator } from "./validators";
 import { commissionPaymentLabel } from "../lib/crm/commission-payment";
-import { commissionFrequency, validBillingDate } from "../lib/crm/recurring-commissions";
+import { billingDate, commissionFrequency, validBillingDate } from "../lib/crm/recurring-commissions";
 import {
   isLocationOrderType,
   isServiceOrderType,
@@ -461,41 +463,62 @@ export const updateOrderScheduling = mutation({
   returns: v.object({ok: v.literal(true)}),
   handler: async (ctx, args) => {
     const {staff, supplier} = await requireSupplierStaff(ctx);
+    if (!isSupplierProfileComplete(supplier)) throw new Error("Complétez votre profil fournisseur.");
     const order = await ctx.db.get(args.orderId);
     if (!order || order.supplierId !== supplier._id) throw new Error("Commande introuvable.");
-    if (!isServiceOrderType(order.type)) throw new Error("La période ne peut être modifiée que pour un service à domicile.");
-    const allowed = new Set(["envoyee_fournisseur", "vue_fournisseur", "en_contact_client", "prix_recu", "offre_envoyee", "acceptee", "planifiee", "en_cours"]);
-    if (!allowed.has(order.status)) throw new Error("Cette prestation est clôturée ou annulée. Contactez l’administrateur pour modifier son planning.");
-    // Derive duration from the dates; never trust a submitted duration to determine the bill.
-    const schedule = normalizeServiceSchedule(args.desiredDate, args.slot);
-    if (schedule.desiredDate === order.desiredDate && schedule.slot === order.slot && schedule.duration === order.duration) return {ok: true as const};
-    const previousSchedule = JSON.stringify({desiredDate: order.desiredDate, slot: order.slot, duration: order.duration});
+    const rental = isLocationOrderType(order.type);
+    if (!rental && !isServiceOrderType(order.type)) throw new Error("Le planning concerne uniquement une location ou un service à domicile.");
     const quote = await ctx.db.query("orderSupplierQuotes")
       .withIndex("by_orderId_supplierId", q => q.eq("orderId", order._id).eq("supplierId", supplier._id)).unique();
-    if (quote) {
-      const payment = await ctx.db.query("orderCommissionPayments").withIndex("by_quoteId_periodDate", q => q.eq("quoteId", quote._id)).first();
-      if (quote.commissionPaidAt || payment) throw new Error("Un règlement existe déjà. Contactez l’administrateur pour modifier le planning et ses montants.");
-    }
     const now = Date.now();
-    const updatedOrder = {...order, ...schedule, updatedAt: now};
-    if (quote?.status === "submitted") {
-      const updated = serviceQuoteForSchedule(quote, updatedOrder);
-      const fields = {basePrice: updated.basePrice, quantity: updated.quantity,
-        commissionDailyDays: updated.commissionDailyDays, commissionHourlyHours: updated.commissionHourlyHours,
-        commissionMonthlyPeriods: updated.commissionMonthlyPeriods, commissionRecurringStartDate: updated.commissionRecurringStartDate,
-        commissionRecurringEndDate: updated.commissionRecurringEndDate, updatedAt: now};
-      await ctx.db.patch(quote._id, fields);
-      await ensureDraftClientOffer(ctx, {orderId: order._id, quoteId: quote._id, quote: {...updated, updatedAt: now}, order: updatedOrder, actorStaffId: staff._id});
-    } else if (quote) {
-      // Draft rates remain available, but stale quantities must be confirmed against the new schedule.
-      await ctx.db.patch(quote._id, {quantity: undefined, commissionDailyDays: undefined, commissionHourlyHours: undefined,
-        commissionMonthlyPeriods: undefined, updatedAt: now});
+    if (!canSupplierEditScheduling(order, quote, billingDate(now))) {
+      throw new Error("Cette commande est clôturée, annulée ou sa période est terminée. Contactez l’administrateur pour modifier son planning.");
     }
-    await ctx.db.patch(order._id, {...schedule, updatedAt: now});
+    // Derive duration from the dates; never trust a submitted duration to determine the bill.
+    const schedule = rental ? normalizeRentalSchedule(args.desiredDate, args.slot) : normalizeServiceSchedule(args.desiredDate, args.slot);
+    if (schedule.desiredDate === order.desiredDate && schedule.slot === order.slot && schedule.duration === order.duration) return {ok: true as const};
+    const beforeDates = parseDesiredDateRangeToIso(order.desiredDate), afterDates = parseDesiredDateRangeToIso(schedule.desiredDate);
+    const datesChanged = beforeDates.from !== afterDates.from || beforeDates.to !== afterDates.to;
+    if (rental && !datesChanged && schedule.slot === order.slot) return {ok: true as const};
+    const payment = quote ? await ctx.db.query("orderCommissionPayments").withIndex("by_quoteId_periodDate", q => q.eq("quoteId", quote._id)).first() : null;
+    const hasPayment = Boolean(quote?.commissionPaidAt || payment);
+    // A rental delivery-time change has no effect on its daily/monthly charges or paid periods.
+    if (hasPayment && !rental) throw new Error("Un règlement existe déjà. Contactez l’administrateur pour modifier le planning et ses montants.");
+    if (hasPayment && datesChanged) throw new Error("Un règlement existe déjà. Vous pouvez modifier l’horaire de livraison ; contactez l’administrateur pour modifier les dates et les montants.");
+    const previousSchedule = JSON.stringify({desiredDate: order.desiredDate, slot: order.slot, duration: order.duration});
+    const orderPatch = rental && !datesChanged ? {slot: schedule.slot, updatedAt: now} : {...schedule, updatedAt: now};
+    const updatedOrder = {...order, ...orderPatch};
+    if (rental && datesChanged) {
+      // Noon UTC preserves the selected calendar dates in both Casablanca and Convex runtimes.
+      updatedOrder.rentalStartAt = Date.parse(`${afterDates.from}T12:00:00Z`);
+      updatedOrder.rentalEndAt = Date.parse(`${afterDates.to}T12:00:00Z`);
+      updatedOrder.rentalEndingNotifiedAt = undefined;
+    }
+    if (quote?.status === "submitted") {
+      if (!rental || datesChanged) {
+        const updated = rental ? rentalQuoteForSchedule(quote, updatedOrder) : serviceQuoteForSchedule(quote, updatedOrder);
+        const fields = {basePrice: updated.basePrice,
+          ...(rental ? {rentalBillingQuantity: updated.rentalBillingQuantity} : {quantity: updated.quantity}),
+          commissionDailyDays: updated.commissionDailyDays, commissionHourlyHours: updated.commissionHourlyHours,
+          commissionMonthlyPeriods: updated.commissionMonthlyPeriods, commissionRecurringStartDate: updated.commissionRecurringStartDate,
+          commissionRecurringEndDate: updated.commissionRecurringEndDate, updatedAt: now};
+        await ctx.db.patch(quote._id, fields);
+        await ensureDraftClientOffer(ctx, {orderId: order._id, quoteId: quote._id, quote: {...updated, updatedAt: now}, order: updatedOrder, actorStaffId: staff._id});
+      } else {
+        // Legacy and paid rental totals are preserved when only the delivery time changes.
+        await ensureDraftClientOffer(ctx, {orderId: order._id, quoteId: quote._id, quote, order: updatedOrder, actorStaffId: staff._id});
+      }
+    } else if (quote) {
+      await ctx.db.patch(quote._id, {quantity: undefined, rentalBillingQuantity: undefined, commissionDailyDays: undefined,
+        commissionHourlyHours: undefined, commissionMonthlyPeriods: undefined, updatedAt: now});
+    }
+    await ctx.db.patch(order._id, {...orderPatch, ...(rental && datesChanged ? {
+      rentalStartAt: updatedOrder.rentalStartAt, rentalEndAt: updatedOrder.rentalEndAt, rentalEndingNotifiedAt: undefined,
+    } : {})});
     await appendOrderEvent(ctx, {orderId: order._id, type: "note",
-      label: `${supplier.name} — planning confirmé avec le client : ${schedule.desiredDate} · ${schedule.slot}`, actorStaffId: staff._id});
+      label: `${supplier.name} — planning confirmé avec le client : ${updatedOrder.desiredDate} · ${updatedOrder.slot}`, actorStaffId: staff._id});
     await logAudit(ctx, {actorStaffId: staff._id, actorName: staff.name, action: "update", entityType: "order", entityId: order._id, entityLabel: order.ref,
-      fromValue: previousSchedule, toValue: JSON.stringify(schedule)});
+      fromValue: previousSchedule, toValue: JSON.stringify({desiredDate: updatedOrder.desiredDate, duration: updatedOrder.duration, slot: updatedOrder.slot})});
     return {ok: true as const};
   },
 });

@@ -26,6 +26,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { useSupplierSession } from "@/hooks/use-supplier-session";
 import { resolveOrderItemPreview } from "@/lib/crm/resolve-order-item-link";
 import {
+  isLocationOrderType,
   isServiceOrderType,
   orderShowsSchedulingFields,
   resolveOrderDuration,
@@ -48,6 +49,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { billingDate } from "@/lib/crm/recurring-commissions";
+import { canSupplierEditScheduling } from "@/lib/crm/supplier-scheduling";
 
 type SupplierOrderDetailPageProps = { orderId: string };
 
@@ -80,6 +82,11 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
   const cancelByClient = useMutation(api.supplierPortal.cancelByClient);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [today, setToday] = useState(() => billingDate(Date.now()));
+  useEffect(() => {
+    const timer = setInterval(() => setToday(billingDate(Date.now())), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const data = useQuery(
     api.supplierPortal.getOrder,
     canQuerySupplier ? { orderId: orderId as Id<"orders"> } : "skip"
@@ -127,7 +134,7 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
   const preview = resolveOrderItemPreview(order.type, order.item, customer?.city);
   const showScheduling = orderShowsSchedulingFields(order.type);
   const schedulingComplete = serviceOrderSchedulingComplete(order);
-  const canEditScheduling = isService && showScheduling && ["envoyee_fournisseur", "vue_fournisseur", "en_contact_client", "prix_recu", "offre_envoyee", "acceptee", "planifiee", "en_cours"].includes(order.status) && !quote?.commissionPaidAt;
+  const canEditScheduling = canSupplierEditScheduling(order, quote, today) && (isLocationOrderType(order.type) || !quote?.commissionPaidAt);
   const needsDelivery =
     clientContactVisible && supplierShouldDeliverOrder(order.status);
   const isDelivered = order.status === "terminee";
@@ -282,6 +289,8 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
                   orderId={order._id}
                   desiredDate={order.desiredDate}
                   slot={order.slot}
+                  isRental={isLocationOrderType(order.type)}
+                  datesLocked={Boolean(quote?.commissionPaidAt)}
                 />
               ) : null}
 
@@ -443,6 +452,7 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
               <div className="p-5">
                 {canSubmitPrice || quote ? (
                   <SupplierQuoteForm
+                    key={JSON.stringify([order._id, order.desiredDate, order.slot])}
                     orderId={order._id}
                     orderType={order.type}
                     orderDesiredDate={order.desiredDate}

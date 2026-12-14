@@ -859,7 +859,8 @@ test("schedule changes never modify completed, cancelled, paid or another partne
   }
   const f=careFixture();f.rows.orders[0].supplierId="another";
   await assert.rejects(updateOrderScheduling._handler(f.ctx,args),/introuvable/);assert.equal(f.writes.length,0);
-  const rental=supplierRentalFixture();await assert.rejects(updateOrderScheduling._handler(rental.ctx,args),/service à domicile/);assert.equal(rental.writes.length,0);
+  const sale=supplierRentalFixture();sale.rows.orders[0].type="Vente matériel médical";
+  await assert.rejects(updateOrderScheduling._handler(sale.ctx,args),/location ou un service/);assert.equal(sale.writes.length,0);
 });
 
 test("invalid schedule dates, reversed times, overlap and mixed all-day slots are rejected without writes", async () => {
@@ -930,4 +931,127 @@ test("forfait frequency cannot be applied to rentals or a non-forfait service ta
   await assert.rejects(submitQuote._handler(rental.ctx,{orderId:"rental",basePrice:5000,commissionAmount:200,commissionFrequency:"flat"}),/réservé aux prestations/);assert.equal(rental.writes.length,0);
   rental.rows.staff[0].role="super_admin";
   await assert.rejects(setRentalCommissionFrequency._handler(rental.ctx,{orderId:"rental",frequency:"flat"}),/réservé aux prestations/);assert.equal(rental.writes.length,0);
+});
+
+
+import {canSupplierEditScheduling, normalizeRentalSchedule, UNCONFIRMED_RENTAL_SLOT} from "../lib/crm/supplier-scheduling.ts";
+
+async function confirmedRentalScheduleFixture(t, frequency="daily") {
+  t.mock.method(Date,"now",()=>Date.parse("2026-12-14T12:00:00Z"));
+  const f=supplierRentalFixture(frequency === "daily" ? "16 jours" : "90 jours");
+  Object.assign(f.rows.orders[0],{desiredDate:frequency === "daily" ? "01/12/2026 — 16/12/2026" : "01/12/2026 — 28/02/2027",slot:"À confirmer avec le client"});
+  await submitQuote._handler(f.ctx,{orderId:"rental",basePrice:1,rentalUnitPrice:frequency === "daily" ? 500 : 1500,commissionAmount:frequency === "daily" ? 50 : 200,commissionFrequency:frequency,deliveryFee:100,installFee:50});
+  assert.equal(f.rows.orders[0].status,"terminee");
+  return f;
+}
+
+test("fournisseur can set rental dates and delivery hours before entering a quote",async t=>{
+  t.mock.method(Date,"now",()=>Date.parse("2026-12-14T12:00:00Z"));
+  const f=supplierRentalFixture();
+  await updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 18/12/2026",duration:"999 jours",slot:"09:00 — 12:00"});
+  const o=f.rows.orders[0];
+  assert.equal(o.duration,"4 jours");assert.equal(o.slot,"de 9h00 à 12h00");
+  assert.equal(o.status,"envoyee_fournisseur");assert.equal(billingDate(o.rentalStartAt),"2026-12-15");assert.equal(billingDate(o.rentalEndAt),"2026-12-18");
+  assert.equal(f.rows.orderSupplierQuotes?.length??0,0);
+  assert.equal(f.rows.orderEvents.length,1);assert.match(f.rows.auditLogs.at(-1).toValue,/4 jours/);
+});
+
+test("a confirmed daily rental updates days, quote, fees and both commission reports without reopening delivery",async t=>{
+  const f=await confirmedRentalScheduleFixture(t);
+  const q=f.rows.orderSupplierQuotes[0],createdAt=q.createdAt,submittedAt=q.submittedAt;
+  await updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 24/12/2026",duration:"999 jours",slot:"10:00 — 13:00"});
+  assert.equal(q.rentalUnitPrice,500);assert.equal(q.rentalBillingQuantity,10);assert.equal(q.basePrice,5000);
+  assert.equal(q.commissionDailyDays,10);assert.equal(q.commissionAmount,50);assert.equal(q.commissionFrequency,"daily");
+  assert.equal(q.deliveryFee,100);assert.equal(q.installFee,50);
+  assert.equal(getQuotePricing(q).finalPrice,5150);assert.equal(getQuotePricing(q).commissionAmount,500);
+  assert.equal(f.rows.clientOffers[0].finalPrice,5150);assert.equal(f.rows.clientOffers[0].commissionAmount,500);
+  assert.equal(f.rows.orders[0].duration,"10 jours");assert.equal(f.rows.orders[0].status,"terminee");
+  assert.equal(q.createdAt,createdAt);assert.equal(q.submittedAt,submittedAt);
+  const partner=await supplierCommissionList._handler(f.ctx,{today:"2026-12-20",month:"2026-12"});
+  assert.equal(partner[0].commissionAmount,500);assert.equal(partner[0].finalPrice,5150);
+  f.rows.staff[0].role="super_admin";
+  const admin=await get._handler(f.ctx,{asOf:now,month:"2026-12",scope:"current"});
+  assert.equal(admin.dailyCommission,500);assert.equal(admin.rows[0].finalPrice,5150);
+});
+
+test("monthly rental date changes synchronize anniversaries and stop dates while preserving the monthly rate",async t=>{
+  const f=await confirmedRentalScheduleFixture(t,"monthly");
+  await updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"16/12/2026 — 15/02/2027",duration:"1 jour",slot:""});
+  const q=f.rows.orderSupplierQuotes[0];
+  assert.equal(q.rentalBillingQuantity,2);assert.equal(q.commissionMonthlyPeriods,2);assert.equal(q.basePrice,3000);
+  assert.equal(q.commissionRecurringStartDate,"2026-12-16");assert.equal(q.commissionRecurringEndDate,"2027-02-15");
+  assert.equal(q.commissionFrequency,"monthly");assert.equal(q.commissionAmount,200);
+  assert.equal(getQuotePricing(q).commissionForPeriod,400);assert.equal(f.rows.clientOffers[0].finalPrice,3150);
+  assert.equal(f.rows.orders[0].slot,UNCONFIRMED_RENTAL_SLOT);
+  assert.equal(billingDate(f.rows.orders[0].rentalStartAt),"2026-12-16");assert.equal(billingDate(f.rows.orders[0].rentalEndAt),"2027-02-15");
+  const january=await supplierCommissionList._handler(f.ctx,{today:"2027-01-20",month:"2027-01"});
+  assert.equal(january[0].periodDate,"2027-01-16");assert.equal(january[0].commissionAmount,200);
+  assert.equal((await supplierCommissionList._handler(f.ctx,{today:"2027-02-20",month:"2027-02"})).length,0);
+});
+
+test("rescheduling a confirmed rental preserves the previously sent client offer as history",async t=>{
+  const f=await confirmedRentalScheduleFixture(t);
+  const sent=f.rows.clientOffers[0];sent.status="sent";const before=structuredClone(sent);
+  await updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 24/12/2026",duration:"10 jours",slot:"14:00 — 17:00"});
+  assert.deepEqual(sent,before);assert.equal(f.rows.clientOffers.length,2);
+  const draft=f.rows.clientOffers.find(x=>x.status === "draft");
+  assert.equal(draft.finalPrice,5150);assert.match(draft.message,/15\/12\/2026/);assert.match(draft.message,/14h00/);
+});
+
+test("a delivery-time change preserves paid rental totals, date fields and individual payment records",async t=>{
+  for (const frequency of ["daily","monthly"]) {
+    const f=await confirmedRentalScheduleFixture(t,frequency),o=f.rows.orders[0],q=f.rows.orderSupplierQuotes[0];
+    if(frequency === "daily") q.commissionPaidAt=Date.now();
+    else f.rows.orderCommissionPayments=[{_id:"p1",quoteId:q._id,periodMonth:"2026-12",periodDate:"2026-12-01",paidAt:Date.now(),amount:200}];
+    const quoteBefore=structuredClone(q),paymentsBefore=structuredClone(f.rows.orderCommissionPayments??[]),desiredDate=o.desiredDate,duration=o.duration;
+    await updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate,duration:"999 jours",slot:"09:00 — 12:00"});
+    assert.deepEqual(q,quoteBefore);assert.deepEqual(f.rows.orderCommissionPayments??[],paymentsBefore);
+    assert.equal(o.desiredDate,desiredDate);assert.equal(o.duration,duration);assert.equal(o.slot,"de 9h00 à 12h00");assert.equal(o.status,"terminee");
+    const writes=f.writes.length;
+    await assert.rejects(updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 24/12/2026",duration:"10 jours",slot:"09:00 — 12:00"}),/règlement existe/);
+    assert.equal(f.writes.length,writes);
+  }
+});
+
+test("ended, stopped, cancelled and unassigned rentals cannot be rescheduled or restarted",async t=>{
+  for (const change of [
+    f=>{f.rows.orders[0].status="annulee";},
+    f=>{f.rows.orderSupplierQuotes[0].commissionRecurringEndDate="2026-12-06";},
+    f=>{f.rows.orders[0].desiredDate="01/11/2026 — 15/11/2026";},
+    f=>{f.rows.orders[0].supplierId="other";},
+  ]) {
+    const f=await confirmedRentalScheduleFixture(t);change(f);const writes=f.writes.length;
+    await assert.rejects(updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 24/12/2026",duration:"10 jours",slot:"09:00 — 12:00"}),/clôturée|introuvable/);
+    assert.equal(f.writes.length,writes);
+  }
+});
+
+test("legacy rental line totals are never guessed as unit rates; time-only edits remain possible",async t=>{
+  const f=await confirmedRentalScheduleFixture(t,"monthly"),q=f.rows.orderSupplierQuotes[0];
+  delete q.rentalUnitPrice;delete q.rentalBillingQuantity;
+  const before=structuredClone(q);
+  await updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:f.rows.orders[0].desiredDate,duration:"90 jours",slot:"14:00 — 17:00"});
+  assert.deepEqual(q,before);
+  const writes=f.writes.length;
+  await assert.rejects(updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 24/12/2026",duration:"10 jours",slot:"14:00 — 17:00"}),/devis ancien/);
+  assert.equal(f.writes.length,writes);
+});
+
+test("rental schedule validation rejects impossible periods and time ranges without financial writes",async t=>{
+  const f=await confirmedRentalScheduleFixture(t),writes=f.writes.length;
+  for(const value of [{desiredDate:"31/02/2027"},{desiredDate:"17/12/2026 — 16/12/2026"},{slot:"15:00 — 09:00"},{slot:"not a time"},{slot:"24/24 ; 09:00 — 12:00"},{slot:"09:00 — 12:00 ; 11:00 — 13:00"}]) {
+    await assert.rejects(updateOrderScheduling._handler(f.ctx,{orderId:"rental",desiredDate:"15/12/2026 — 24/12/2026",duration:"10 jours",slot:"09:00 — 12:00",...value}),/période|créneau|heure|24\/24/);
+    assert.equal(f.writes.length,writes);
+  }
+  assert.equal(normalizeRentalSchedule("15/12/2026","").duration,"1 jour");
+});
+
+test("rental scheduling permissions distinguish delivered-but-active rentals from finished care and sales",()=>{
+  const o={...order,desiredDate:"01/12/2026 — 31/12/2026"},q={...quote,status:"submitted",commissionRecurringEndDate:"2026-12-31"};
+  assert.equal(canSupplierEditScheduling(o,q,"2026-12-14"),true);
+  assert.equal(canSupplierEditScheduling({...o,type:"Aide à domicile"},q,"2026-12-14"),false);
+  assert.equal(canSupplierEditScheduling({...o,type:"Vente matériel médical"},q,"2026-12-14"),false);
+  assert.equal(canSupplierEditScheduling({...o,status:"location_active"},q,"2026-12-14"),true);
+  assert.equal(canSupplierEditScheduling(o,{...q,commissionRecurringEndDate:"2026-12-06"},"2026-12-14"),false);
+  assert.equal(canSupplierEditScheduling({...o,status:"annulee"},q,"2026-12-14"),false);
 });

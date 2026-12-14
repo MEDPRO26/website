@@ -111,3 +111,20 @@ test("forfait form shows one total fee without a recurring monthly charge", () =
   assert.match(text,/Votre part 4 800 MAD/);assert.match(text,/Total TTC \(client\) 5 000 MAD/);
   assert.doesNotMatch(text,/chaque mois|DH \/ mois|Honoraires sur la période/);
 });
+
+
+import {SupplierOrderSchedulingEditor} from "../components/crm/supplier-order-scheduling-editor.tsx";
+
+test("rental scheduling editor exposes an explicit date/time edit button, including after a submitted quote", () => {
+  const client=new ConvexReactClient("https://test.convex.cloud");
+  const html=renderToStaticMarkup(React.createElement(ConvexProvider,{client},React.createElement(SupplierOrderSchedulingEditor,{
+    orderId:"fixture",isRental:true,desiredDate:"01/12/2026 — 16/12/2026",slot:"À confirmer avec le client",
+  })));
+  assert.match(html,/Modifier les dates et horaires/);
+  assert.doesNotMatch(html,/Enregistrer les modifications/);
+  const hidden=renderToStaticMarkup(React.createElement(ConvexProvider,{client},React.createElement(SupplierOrderSchedulingEditor,{
+    orderId:"fixture",isRental:true,readOnly:true,
+  })));
+  assert.equal(hidden,"");
+  void client.close();
+});

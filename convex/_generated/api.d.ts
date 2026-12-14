@@ -48,6 +48,7 @@ import type * as lib_purgeAuthUser from "../lib/purgeAuthUser.js";
 import type * as lib_quotePricing from "../lib/quotePricing.js";
 import type * as lib_refs from "../lib/refs.js";
 import type * as lib_rentalDates from "../lib/rentalDates.js";
+import type * as lib_rescheduleRentalQuote from "../lib/rescheduleRentalQuote.js";
 import type * as lib_rescheduleServiceQuote from "../lib/rescheduleServiceQuote.js";
 import type * as lib_siteUrl from "../lib/siteUrl.js";
 import type * as lib_submitSupplierQuote from "../lib/submitSupplierQuote.js";
@@ -129,6 +130,7 @@ declare const fullApi: ApiFromModules<{
   "lib/quotePricing": typeof lib_quotePricing;
   "lib/refs": typeof lib_refs;
   "lib/rentalDates": typeof lib_rentalDates;
+  "lib/rescheduleRentalQuote": typeof lib_rescheduleRentalQuote;
   "lib/rescheduleServiceQuote": typeof lib_rescheduleServiceQuote;
   "lib/siteUrl": typeof lib_siteUrl;
   "lib/submitSupplierQuote": typeof lib_submitSupplierQuote;
