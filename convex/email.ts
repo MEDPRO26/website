@@ -3,6 +3,7 @@
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { siteUrl } from "./lib/siteUrl";
+import { commissionReminderEmail } from "./lib/commissionReminderMessage";
 
 function buildApporteurInviteEmailHtml(args: {
   apporteurName: string;
@@ -173,6 +174,7 @@ async function sendResendEmail(args: {
   html: string;
   devLabel: string;
   devPayload: Record<string, unknown>;
+  idempotencyKey?: string;
 }) {
   const apiKey = process.env.RESEND_API_KEY;
   const from =
@@ -185,9 +187,11 @@ async function sendResendEmail(args: {
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    ...(args.idempotencyKey ? { signal: AbortSignal.timeout(20_000) } : {}),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      ...(args.idempotencyKey ? { "Idempotency-Key": args.idempotencyKey } : {}),
     },
     body: JSON.stringify({
       from,
@@ -354,4 +358,18 @@ export const sendStaffNotification = internalAction({
       devPayload: args,
     });
   },
+});
+
+
+/** Monthly due reminder; retries share a provider idempotency key. No patient details. */
+export const sendCommissionReminder = internalAction({
+  args: {
+    to: v.string(), supplierName: v.string(), orderRef: v.string(), periodDate: v.string(),
+    amount: v.number(), loginUrl: v.string(), idempotencyKey: v.string(),
+  },
+  returns: v.object({ sent: v.boolean(), dev: v.boolean() }),
+  handler: async (_ctx, args) => sendResendEmail({
+    to: args.to, ...commissionReminderEmail(args), idempotencyKey: args.idempotencyKey,
+    devLabel: "Commission reminder", devPayload: { reminderKey: args.idempotencyKey },
+  }),
 });

@@ -290,6 +290,30 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_updatedAt", ["updatedAt"]),
 
+  /** Durable outbox: one reminder per quote and monthly anniversary. Internal jobs only. */
+  commissionReminders: defineTable({
+    quoteId: v.id("orderSupplierQuotes"),
+    orderId: v.id("orders"),
+    supplierId: v.id("suppliers"),
+    periodDate: v.string(),
+    amount: v.number(),
+    state: v.union(v.literal("pending"), v.literal("processing"), v.literal("complete"), v.literal("cancelled"), v.literal("failed")),
+    emailState: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
+    pushState: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
+    attempts: v.number(),
+    nextAttemptAt: v.number(),
+    firstAttemptAt: v.optional(v.number()),
+    notificationId: v.optional(v.id("supplierNotifications")),
+    payload: v.optional(v.object({
+      supplierName: v.string(), orderRef: v.string(), email: v.optional(v.string()),
+      loginUrl: v.string(),
+    })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_quoteId_periodDate", ["quoteId", "periodDate"])
+    .index("by_state_nextAttemptAt", ["state", "nextAttemptAt"]),
+
   /** One settlement per order and monthly billing anniversary. Legacy quote payments remain intact. */
   orderCommissionPayments: defineTable({
     quoteId: v.id("orderSupplierQuotes"),

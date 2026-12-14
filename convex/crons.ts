@@ -28,4 +28,10 @@ crons.interval(
 
 }
 
+// Opt-in separately from existing housekeeping. Never enable on a copy with real contacts.
+if (runBackgroundJobs && process.env.ENABLE_COMMISSION_REMINDERS === "true") {
+  crons.daily("monthly commission due reminders", { hourUTC: 8, minuteUTC: 0 }, internal.commissionReminders.checkDue);
+  crons.interval("recover commission reminder deliveries", { minutes: 15 }, internal.commissionReminders.recover);
+}
+
 export default crons;

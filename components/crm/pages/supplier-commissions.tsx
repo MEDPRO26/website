@@ -89,9 +89,9 @@ function BankRibCard({ description }: { description: string }) {
   );
 }
 
-export function SupplierCommissionsPage() {
+export function SupplierCommissionsPage({ initialMonth }: { initialMonth?: string } = {}) {
   const { canQuerySupplier } = useSupplierSession();
-  const [month, setMonth] = useState(() => billingDate(Date.now()).slice(0, 7));
+  const [month, setMonth] = useState(() => initialMonth && validBillingMonth(initialMonth) ? initialMonth : billingDate(Date.now()).slice(0, 7));
   const { rows, refresh } = useSupplierCommissionReport(canQuerySupplier, month);
   return <SupplierCommissionReport rows={rows} month={month} onMonthChange={setMonth} onRefresh={refresh} />;
 }

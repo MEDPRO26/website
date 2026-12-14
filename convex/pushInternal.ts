@@ -4,11 +4,19 @@ import { resolveSupplierPartnerKind } from "../lib/supplier-activity-types";
 
 export const listSubscriptionsForSupplier = internalQuery({
   args: { supplierId: v.id("suppliers") },
+  returns: v.array(v.object({
+    _id: v.id("pushSubscriptions"), _creationTime: v.number(),
+    supplierId: v.optional(v.id("suppliers")), apporteurId: v.optional(v.id("apporteurs")),
+    endpoint: v.string(), p256dh: v.string(), auth: v.string(),
+    userAgent: v.optional(v.string()), createdAt: v.number(), updatedAt: v.number(),
+  })),
   handler: async (ctx, args) => {
-    return await ctx.db
+    const subscriptions = await ctx.db
       .query("pushSubscriptions")
       .withIndex("by_supplierId", (q) => q.eq("supplierId", args.supplierId))
-      .collect();
+      .take(201);
+    if (subscriptions.length > 200) throw new Error("Trop d’appareils pour ce partenaire.");
+    return subscriptions;
   },
 });
 

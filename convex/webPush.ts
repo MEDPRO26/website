@@ -57,6 +57,7 @@ async function deliverToSubscriptions(
             // Keep the message until Chrome wakes (OEM battery savers delay delivery).
             TTL: 60 * 60 * 24 * 3,
             urgency: "high",
+            timeout: 20_000,
             topic: (payload.tag || "s2mbo")
               .replace(/[^A-Za-z0-9\-_]/g, "")
               .slice(0, 32) || "s2mbo",
@@ -89,6 +90,7 @@ export const sendToSupplier = internalAction({
     url: v.optional(v.string()),
     tag: v.optional(v.string()),
   },
+  returns: v.object({ sent: v.number(), failed: v.number(), total: v.number() }),
   handler: async (ctx, args): Promise<PushResult> => {
     const subscriptions: Doc<"pushSubscriptions">[] = await ctx.runQuery(
       internal.pushInternal.listSubscriptionsForSupplier,
