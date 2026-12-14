@@ -128,3 +128,30 @@ test("rental scheduling editor exposes an explicit date/time edit button, includ
   assert.equal(hidden,"");
   void client.close();
 });
+
+
+import {MonthlyOrderCommissions} from "../components/crm/monthly-order-commissions.tsx";
+import {SupplierQuoteCorrectionForm} from "../components/crm/supplier-quote-correction-dialog.tsx";
+
+test("monthly admin rows distinguish a known monthly client rate from the full quote and legacy totals",()=>{
+  const client=new ConvexReactClient("https://test.convex.cloud");
+  const row={quoteId:"quote",orderId:"order",orderRef:"S2M-TEST",supplierName:"Test",orderType:"Location matériel médical",finalPrice:3150,clientMonthlyPrice:1500,
+    commissionAmount:200,amountForMonth:200,startDate:"2026-12-01",endDate:"2027-02-01",inferredStart:false,periodDate:"2026-12-01",state:"due",paidAt:null,commissionPaymentLabel:"—",hasReceipt:false};
+  function monthlyText(item) {
+    return renderToStaticMarkup(React.createElement(ConvexProvider,{client},React.createElement(MonthlyOrderCommissions,{data:{month:"2026-12",monthly:{inferredStartCount:0},monthlyRows:[item]},canManage:false,onChanged:()=>{}}))).replace(/<[^>]*>/g," ").replace(/\s+/g," ");
+  }
+  const modern=monthlyText(row);assert.match(modern,/Prix client/);assert.match(modern,/1 500 MAD \/ mois/);assert.match(modern,/Total devis : 3 150 MAD/);
+  const legacy=monthlyText({...row,clientMonthlyPrice:null,finalPrice:7400});assert.match(legacy,/7 400 MAD Total devis/);assert.doesNotMatch(legacy,/7 400 MAD \/ mois/);
+  void client.close();
+});
+
+test("correction form previews daily customer totals and commission using the confirmed quantities",()=>{
+  const client=new ConvexReactClient("https://test.convex.cloud");
+  const data={quoteId:"quote",orderRef:"S2M-TEST",price:450,priceQuantity:16,priceLabel:"Tarif client / jour",feeRate:45,feeQuantity:16,feeLabel:"Honoraire S2MBO / jour",
+    deliveryFee:100,installFee:50,otherFee:0,feesEditable:true,revision:"revision",canEdit:true,blockedReason:null};
+  const text=renderToStaticMarkup(React.createElement(ConvexProvider,{client},React.createElement(SupplierQuoteCorrectionForm,{data,onClose:()=>{},onSaved:()=>{}}))).replace(/<[^>]*>/g," ").replace(/\s+/g," ");
+  assert.match(text,/Tarif client \/ jour/);assert.match(text,/Honoraire S2MBO \/ jour/);
+  assert.match(text,/Total client : 7 350 MAD/);assert.match(text,/Honoraire S2MBO sur la période : 720 MAD/);assert.match(text,/Votre part : 6 630 MAD/);
+  assert.match(text,/Motif de la correction/);assert.match(text,/Enregistrer la correction/);
+  void client.close();
+});

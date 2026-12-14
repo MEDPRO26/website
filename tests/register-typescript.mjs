@@ -5,6 +5,7 @@ import ts from 'typescript';
 const root = fileURLToPath(new URL('../', import.meta.url));
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "next/link") return nextResolve("next/link.js", context);
     if (specifier.startsWith('@/') || specifier.startsWith('.')) {
       const base = specifier.startsWith('@/') ? root + specifier.slice(2) : fileURLToPath(new URL(specifier, context.parentURL));
       const candidates = [base, base + '.ts', base + '.tsx', base + '.js', base.replace(/\.js$/, '.ts')];

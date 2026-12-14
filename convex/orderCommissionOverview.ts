@@ -17,6 +17,7 @@ const historyValidator = v.object({
 });
 const monthlyValidator = v.object({
   quoteId:v.id("orderSupplierQuotes"), orderId:v.id("orders"), orderRef:v.string(), supplierName:v.string(), orderType:v.string(),
+  finalPrice:v.number(), clientMonthlyPrice:v.union(v.number(),v.null()),
   commissionAmount:v.number(), amountForMonth:v.number(), startDate:v.string(), endDate:v.union(v.string(),v.null()), inferredStart:v.boolean(),
   periodDate:v.union(v.string(),v.null()), state:v.union(v.literal("paid"),v.literal("due"),v.literal("upcoming"),v.literal("inactive")),
   paidAt:v.union(v.number(),v.null()), commissionPaymentLabel:v.string(), hasReceipt:v.boolean(),
@@ -82,7 +83,7 @@ export const get = query({
       const amount=periodDate ? payment?.amount??pricing.commissionAmount : 0;
       const state=periodDate ? monthlyPaymentState(periodDate,schedule.startDate,quote.commissionPaidAt,payment,asOfDate) : "inactive" as const;
       const initialPeriod = periodDate === schedule.startDate;
-      monthlyRows.push({recordedAt:order.createdAt??quote.createdAt,commissionPaymentLabel:commissionPaymentLabel(payment?.paymentMethod ?? (initialPeriod ? quote.commissionPaymentMethod : undefined)),hasReceipt:Boolean(payment?.receiptStorageId ?? (initialPeriod ? quote.commissionReceiptStorageId : undefined)),quoteId:quote._id,orderId:order._id,orderRef:order.ref,supplierName,orderType:order.type,commissionAmount:pricing.commissionAmount,amountForMonth:amount,...schedule,periodDate,state,paidAt:state==="paid" ? payment?.paidAt??quote.commissionPaidAt??null : null});
+      monthlyRows.push({recordedAt:order.createdAt??quote.createdAt,commissionPaymentLabel:commissionPaymentLabel(payment?.paymentMethod ?? (initialPeriod ? quote.commissionPaymentMethod : undefined)),hasReceipt:Boolean(payment?.receiptStorageId ?? (initialPeriod ? quote.commissionReceiptStorageId : undefined)),quoteId:quote._id,orderId:order._id,orderRef:order.ref,supplierName,orderType:order.type,finalPrice:pricing.finalPrice,clientMonthlyPrice:quote.rentalUnitPrice ?? (quote.pricingMode === "month" ? quote.unitPrice ?? null : null),commissionAmount:pricing.commissionAmount,amountForMonth:amount,...schedule,periodDate,state,paidAt:state==="paid" ? payment?.paidAt??quote.commissionPaidAt??null : null});
       if(!periodDate)continue;
       summary.expectedAmount+=amount;summary.orderCount+=1;
       if(schedule.inferredStart)summary.inferredStartCount+=1;if(!schedule.endDate)summary.openEndCount+=1;

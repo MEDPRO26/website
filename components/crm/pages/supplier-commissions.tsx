@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import {SupplierQuoteCorrectionDialog} from "@/components/crm/supplier-quote-correction-dialog";
 import { useQuery } from "convex/react";
-import { CheckCircle2, Copy, Loader2, Merge, Wallet } from "lucide-react";
+import { CheckCircle2, Copy, Loader2, Merge, Pencil, Wallet } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -104,6 +105,7 @@ export function SupplierCommissionReport({rows: allRows, month, onMonthChange: s
   const [billingFilter, setBillingFilter] = useState<"all" | CommissionBillingFrequency>("all");
   const rows = useMemo(() => (allRows ?? []).filter(row => billingFilter === "all" || row.frequency === billingFilter), [allRows, billingFilter]);
   const [selectedIds, setSelectedIds] = useState<Id<"orderSupplierQuotes">[]>([]);
+  const [correctionId, setCorrectionId] = useState<Id<"orderSupplierQuotes"> | null>(null);
   const [settleTargets, setSettleTargets] = useState<SettleTargetItem[]>([]);
 
   const unpaidRows = useMemo(
@@ -360,6 +362,8 @@ export function SupplierCommissionReport({rows: allRows, month, onMonthChange: s
                         {row.commissionPaidAt ? `Payé le ${formatDate(row.commissionPaidAt)}` : formatDate(row.deliveredAt)}
                       </td>
                       <td className="px-4 py-3 text-right">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                        {!row.commissionPaid ? <Button type="button" size="sm" variant="outline" aria-label={`Corriger les montants de ${row.orderRef}`} onClick={() => setCorrectionId(row.quoteId)}><Pencil className="size-4" />Corriger les montants</Button> : null}
                         {row.commissionPaid ? (
                           <CommissionReceiptButton
                             quoteId={row.quoteId}
@@ -385,6 +389,7 @@ export function SupplierCommissionReport({rows: allRows, month, onMonthChange: s
                             Régler
                           </Button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -394,6 +399,8 @@ export function SupplierCommissionReport({rows: allRows, month, onMonthChange: s
           </div>
         </Card>
       )}
+
+      <SupplierQuoteCorrectionDialog quoteId={correctionId} onClose={() => setCorrectionId(null)} onSaved={() => {setCorrectionId(null);setSelectedIds([]);refresh();}} />
 
       <SupplierCommissionSettleDialog
         open={settleTargets.length > 0}

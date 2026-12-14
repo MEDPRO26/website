@@ -32,7 +32,7 @@ test("care dates end the monthly commission and explicit end dates can be correc
 });
 test("report uses each order commission and independent monthly settlements, without financial writes",async()=>{
   const f=fixture(initial());f.rows.orderSupplierQuotes[0].commissionPaidAt=start;
-  let r=await get._handler(f.ctx,{asOf:now,month:"2026-12"});assert.equal(r.totalCommission,200);assert.equal(r.paidCommission,200);assert.equal(r.monthly.expectedAmount,200);assert.equal(r.monthly.unpaidAmount,200);assert.equal(r.monthlyRows[0].state,"due");assert.equal(f.writes.length,0);
+  let r=await get._handler(f.ctx,{asOf:now,month:"2026-12"});assert.equal(r.totalCommission,200);assert.equal(r.paidCommission,200);assert.equal(r.monthly.expectedAmount,200);assert.equal(r.monthly.unpaidAmount,200);assert.equal(r.monthlyRows[0].state,"due");assert.equal(r.monthlyRows[0].finalPrice,1000);assert.equal(r.monthlyRows[0].clientMonthlyPrice,null);assert.equal(f.writes.length,0);
   f.rows.orderCommissionPayments=[{quoteId:"quote",orderId:"rental",periodDate:"2026-12-15",periodMonth:"2026-12",amount:200,paidAt:now}];r=await get._handler(f.ctx,{asOf:now,month:"2026-12"});assert.equal(r.monthly.paidAmount,200);assert.equal(r.monthly.unpaidAmount,0);assert.equal(f.writes.length,0);
 });
 test("stopping an order excludes future periods but retains previous unpaid periods and saved amount",async()=>{
@@ -986,6 +986,11 @@ test("monthly rental date changes synchronize anniversaries and stop dates while
   assert.equal(billingDate(f.rows.orders[0].rentalStartAt),"2026-12-16");assert.equal(billingDate(f.rows.orders[0].rentalEndAt),"2027-02-15");
   const january=await supplierCommissionList._handler(f.ctx,{today:"2027-01-20",month:"2027-01"});
   assert.equal(january[0].periodDate,"2027-01-16");assert.equal(january[0].commissionAmount,200);
+  f.rows.staff[0].role="super_admin";
+  const overview=await get._handler(f.ctx,{asOf:Date.parse("2027-01-20T12:00:00Z"),month:"2027-01",scope:"current"});
+  assert.equal(overview.monthlyRows[0].clientMonthlyPrice,1500);
+  assert.equal(overview.monthlyRows[0].finalPrice,3150); // Two months plus one-off delivery/install fees, commission remains separate.
+  f.rows.staff[0].role="supplier";
   assert.equal((await supplierCommissionList._handler(f.ctx,{today:"2027-02-20",month:"2027-02"})).length,0);
 });
 
@@ -1054,4 +1059,137 @@ test("rental scheduling permissions distinguish delivered-but-active rentals fro
   assert.equal(canSupplierEditScheduling({...o,status:"location_active"},q,"2026-12-14"),true);
   assert.equal(canSupplierEditScheduling(o,{...q,commissionRecurringEndDate:"2026-12-06"},"2026-12-14"),false);
   assert.equal(canSupplierEditScheduling({...o,status:"annulee"},q,"2026-12-14"),false);
+});
+
+
+import {get as getQuoteCorrection, correct as correctQuoteAmounts} from "../convex/supplierQuoteCorrections.ts";
+
+async function correctionArgs(f, changed={}) {
+  const q=f.rows.orderSupplierQuotes[0];
+  const view=await getQuoteCorrection._handler(f.ctx,{quoteId:q._id});
+  assert.ok(view);
+  return {quoteId:q._id,expectedRevision:view.revision,price:view.price,feeRate:view.feeRate,
+    deliveryFee:view.deliveryFee,installFee:view.installFee,otherFee:view.otherFee,reason:"Correction d’une erreur de saisie",...changed};
+}
+
+test("fournisseur corrects a confirmed daily quote from Honoraires and reports agree on updated prices and fees",async t=>{
+  const f=await confirmedRentalScheduleFixture(t),q=f.rows.orderSupplierQuotes[0];
+  const beforeOrder=structuredClone(f.rows.orders[0]),createdAt=q.createdAt,submittedAt=q.submittedAt;
+  const view=await getQuoteCorrection._handler(f.ctx,{quoteId:q._id});
+  assert.equal(view.canEdit,true);assert.equal(view.price,500);assert.equal(view.priceQuantity,16);
+  assert.equal(view.feeRate,50);assert.equal(view.feeQuantity,16);assert.match(view.priceLabel,/jour/);
+  await correctQuoteAmounts._handler(f.ctx,await correctionArgs(f,{price:450,feeRate:45}));
+  assert.equal(q.basePrice,7200);assert.equal(q.rentalUnitPrice,450);assert.equal(q.commissionAmount,45);
+  assert.equal(q.rentalBillingQuantity,16);assert.equal(q.commissionDailyDays,16);assert.equal(q.commissionFrequency,"daily");
+  assert.equal(q.createdAt,createdAt);assert.equal(q.submittedAt,submittedAt);assert.deepEqual(f.rows.orders[0],beforeOrder);
+  assert.equal(getQuotePricing(q).finalPrice,7350);assert.equal(getQuotePricing(q).commissionAmount,720);
+  assert.equal(f.rows.clientOffers[0].finalPrice,7350);assert.equal(f.rows.clientOffers[0].commissionAmount,720);
+  assert.match(f.rows.orderEvents.at(-1).label,/erreur de saisie/);assert.match(f.rows.auditLogs.at(-1).toValue,/450/);
+  const partner=await supplierCommissionList._handler(f.ctx,{today:"2026-12-20",month:"2026-12"});
+  assert.equal(partner[0].finalPrice,7350);assert.equal(partner[0].commissionAmount,720);
+  f.rows.staff[0].role="super_admin";
+  const admin=await get._handler(f.ctx,{asOf:now,month:"2026-12",scope:"current"});
+  assert.equal(admin.dailyCommission,720);assert.equal(admin.rows[0].finalPrice,7350);
+});
+
+test("monthly price/fee corrections preserve the contract dates and initial confirmation without multiplying rates twice",async t=>{
+  const f=await confirmedRentalScheduleFixture(t,"monthly"),q=f.rows.orderSupplierQuotes[0];
+  const original={start:q.commissionRecurringStartDate,end:q.commissionRecurringEndDate,createdAt:q.createdAt,submittedAt:q.submittedAt};
+  const args=await correctionArgs(f,{price:1300,feeRate:150});
+  await correctQuoteAmounts._handler(f.ctx,args);
+  assert.equal(q.basePrice,3900);assert.equal(q.rentalBillingQuantity,3);assert.equal(q.commissionMonthlyPeriods,3);
+  assert.equal(getQuotePricing(q).finalPrice,4050);assert.equal(getQuotePricing(q).commissionForPeriod,450);
+  assert.equal(q.commissionRecurringStartDate,original.start);assert.equal(q.commissionRecurringEndDate,original.end);
+  assert.equal(q.createdAt,original.createdAt);assert.equal(q.submittedAt,original.submittedAt);
+  f.rows.staff[0].role="super_admin";
+  const admin=await get._handler(f.ctx,{asOf:Date.parse("2027-01-20T12:00:00Z"),month:"2027-01",scope:"current"});
+  assert.equal(admin.monthlyRows[0].clientMonthlyPrice,1300);assert.equal(admin.monthlyRows[0].finalPrice,4050);
+  assert.equal(admin.monthlyRows[0].amountForMonth,150);assert.equal(admin.monthlyRows[0].periodDate,"2027-01-01");
+});
+
+test("sale, hourly service and forfait corrections retain their one-off billing rules",async t=>{
+  t.mock.method(Date,"now",()=>Date.parse("2026-12-14T12:00:00Z"));
+  const sale=supplierRentalFixture();sale.rows.orders[0].type="Vente matériel médical";
+  await submitQuote._handler(sale.ctx,{orderId:"rental",basePrice:1000,commissionAmount:100});
+  await correctQuoteAmounts._handler(sale.ctx,await correctionArgs(sale,{price:1200,feeRate:90}));
+  assert.equal(getQuotePricing(sale.rows.orderSupplierQuotes[0]).finalPrice,1200);
+  assert.equal(getQuotePricing(sale.rows.orderSupplierQuotes[0]).commissionForPeriod,90);
+  assert.equal(commissionFrequency(sale.rows.orders[0].type,sale.rows.orderSupplierQuotes[0]),"once");
+  for(const mode of ["hour","flat"]) {
+    const f=careFixture();
+    await submitQuote._handler(f.ctx,{...careInput,pricingMode:mode,unitPrice:mode==="hour"?80:3000,quantity:mode==="hour"?120:1,commissionFrequency:mode==="hour"?"hourly":"flat"});
+    const q=f.rows.orderSupplierQuotes[0],view=await getQuoteCorrection._handler(f.ctx,{quoteId:q._id});
+    assert.equal(view.priceQuantity,mode==="hour"?120:1);assert.equal(view.feesEditable,false);
+    await correctQuoteAmounts._handler(f.ctx,await correctionArgs(f,{price:mode==="hour"?90:3500,feeRate:mode==="hour"?12:250}));
+    assert.equal(q.basePrice,mode==="hour"?10800:3500);
+    assert.equal(getQuotePricing(q).commissionForPeriod,mode==="hour"?1440:250);
+    assert.equal(q.commissionFrequency,mode==="hour"?"hourly":"flat");
+    assert.equal(q.commissionMonthlyPeriods,undefined);
+  }
+});
+
+test("recorded payments block corrections, including a payment saved after the correction form opened",async t=>{
+  for(const kind of ["initial","monthly"]) {
+    const f=await confirmedRentalScheduleFixture(t,"monthly"),q=f.rows.orderSupplierQuotes[0];
+    const args=await correctionArgs(f,{price:1600,feeRate:210});
+    if(kind==="initial") q.commissionPaidAt=Date.now();
+    else f.rows.orderCommissionPayments=[{_id:"paid",quoteId:q._id,periodDate:"2026-12-01",paidAt:Date.now(),amount:200}];
+    const snapshot=structuredClone(q),payments=structuredClone(f.rows.orderCommissionPayments??[]),writes=f.writes.length;
+    assert.equal((await getQuoteCorrection._handler(f.ctx,{quoteId:q._id})).canEdit,false);
+    await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/règlement est déjà enregistré/);
+    assert.equal(f.writes.length,writes);assert.deepEqual(q,snapshot);assert.deepEqual(f.rows.orderCommissionPayments??[],payments);
+  }
+});
+
+test("correction ownership, assignment, active account and cancelled-order guards protect other suppliers",async t=>{
+  const f=await confirmedRentalScheduleFixture(t),args=await correctionArgs(f,{price:450}),writes=f.writes.length;
+  f.rows.orders[0].supplierId="another";
+  assert.equal(await getQuoteCorrection._handler(f.ctx,{quoteId:args.quoteId}),null);
+  await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/introuvable/);
+  f.rows.orders[0].supplierId="supplier";f.rows.orderSupplierQuotes[0].supplierId="another";
+  assert.equal(await getQuoteCorrection._handler(f.ctx,{quoteId:args.quoteId}),null);
+  await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/introuvable/);
+  f.rows.orderSupplierQuotes[0].supplierId="supplier";f.rows.orders[0].status="annulee";
+  assert.equal((await getQuoteCorrection._handler(f.ctx,{quoteId:args.quoteId})).canEdit,false);
+  await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/annulée/);
+  f.ctx.auth.getUserIdentity=async()=>null;
+  await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/Accès refusé/);
+  assert.equal(f.writes.length,writes);
+});
+
+test("invalid amounts, excessive commission, missing reasons and stale versions never overwrite a quote",async t=>{
+  const f=await confirmedRentalScheduleFixture(t),args=await correctionArgs(f),writes=f.writes.length;
+  for(const change of [{price:0},{price:-5},{price:NaN},{price:Infinity},{feeRate:0},{feeRate:5000},{deliveryFee:-1},{installFee:1.001},{reason:" "},{reason:"x".repeat(501)},{expectedRevision:"stale"}]) {
+    await assert.rejects(correctQuoteAmounts._handler(f.ctx,{...args,...change}),/positifs|décimales|dépasse|motif|modifié/);
+    assert.equal(f.writes.length,writes);
+  }
+  // A competing edit at the same timestamp is detected by the price fields in the revision.
+  f.rows.orderSupplierQuotes[0].rentalUnitPrice=550;
+  await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/modifié/);assert.equal(f.writes.length,writes);
+});
+
+test("correction keeps sent offers and stopped recurring periods, and does not move a legacy record into current reporting",async t=>{
+  const f=await confirmedRentalScheduleFixture(t,"monthly"),q=f.rows.orderSupplierQuotes[0];
+  q.createdAt=start;q.submittedAt=start;q.commissionRecurringEndDate="2026-12-06";
+  const sent=f.rows.clientOffers[0];sent.status="sent";const original=structuredClone(sent);
+  await correctQuoteAmounts._handler(f.ctx,await correctionArgs(f,{price:1400,feeRate:180}));
+  assert.deepEqual(sent,original);assert.equal(f.rows.clientOffers.length,2);
+  assert.equal(q.createdAt,start);assert.equal(q.submittedAt,start);assert.equal(q.commissionRecurringEndDate,"2026-12-06");
+  assert.equal(f.rows.clientOffers.find(x=>x.status==="draft").finalPrice,4350);
+  f.rows.staff[0].role="super_admin";
+  const january=await get._handler(f.ctx,{asOf:Date.parse("2027-01-20T12:00:00Z"),month:"2027-01",scope:"current"});
+  assert.equal(january.monthlyRows.length,0);assert.equal(january.quoteCount,0);
+});
+
+test("legacy declared line totals remain totals, while percentage-era quotes require an administrator",async t=>{
+  const f=await confirmedRentalScheduleFixture(t,"monthly"),q=f.rows.orderSupplierQuotes[0];
+  delete q.rentalUnitPrice;delete q.rentalBillingQuantity;
+  const model=await getQuoteCorrection._handler(f.ctx,{quoteId:q._id});
+  assert.equal(model.priceQuantity,1);assert.match(model.priceLabel,/total de la période/);
+  await correctQuoteAmounts._handler(f.ctx,await correctionArgs(f,{price:4200,feeRate:180}));
+  assert.equal(q.basePrice,4200);assert.equal(q.rentalUnitPrice,undefined);assert.equal(getQuotePricing(q).finalPrice,4350);
+  delete q.commissionAmount;q.commissionPct=10;
+  const writes=f.writes.length,args=await correctionArgs(f,{price:4100});
+  assert.equal((await getQuoteCorrection._handler(f.ctx,{quoteId:q._id})).canEdit,false);
+  await assert.rejects(correctQuoteAmounts._handler(f.ctx,args),/pourcentage/);assert.equal(f.writes.length,writes);
 });
