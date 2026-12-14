@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
+import { toast } from "sonner";
 import { ClipboardList, Loader2, Wallet } from "lucide-react";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -18,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tag } from "@/components/dashboard/status-badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { useAdminSession } from "@/hooks/use-admin-session";
@@ -41,6 +43,7 @@ export function AdminCommissionsPage() {
   const stats = snapshot.data;
   const resetLabel = stats ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Africa/Casablanca", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(stats.resetAt) : "";
   const rows = stats?.rows.filter(row => row.frequency === "once" && row.orderType.toLowerCase().includes("vente"));
+  const dailyRows = stats?.rows.filter(row => (row.frequency === "daily" || row.frequency === "hourly" || row.frequency === "flat")) ?? [];
 
   if (rows === undefined || stats === undefined) {
     return (
@@ -72,20 +75,25 @@ export function AdminCommissionsPage() {
           <Card className="my-4 p-4 text-sm">
             <p className="font-medium">Comprendre les montants</p>
             <p className="mt-1 text-muted-foreground">
-              La vue actuelle repart du {resetLabel}. Les anciennes commissions restent dans « Ancien vente ». Les nouvelles ventes sont comptées une seule fois. Les locations et l’aide à domicile existantes reprennent à leur prochaine échéance, sans changer leur date anniversaire. Le cumul et le montant à encaisser comptent les échéances déjà atteintes depuis ce nouveau départ ; les échéances futures restent indiquées à venir. Le mois choisi filtre le tableau et le montant à encaisser.
+              La vue actuelle repart du {resetLabel}. Les anciennes commissions restent dans « Ancien vente ». Les nouvelles ventes sont comptées une seule fois. Les nouvelles locations gardent leurs échéances depuis leur début confirmé, même si ce début est antérieur au nouveau départ. Les locations et l’aide à domicile existantes reprennent à leur prochaine échéance, sans changer leur date anniversaire. Le cumul et le montant à encaisser comptent les échéances déjà atteintes depuis ce nouveau départ ; les échéances futures restent indiquées à venir. Le mois choisi filtre le tableau et le montant à encaisser.
             </p>
           </Card>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="mb-3 h-auto flex-wrap justify-start gap-1">
               <TabsTrigger value="history">Commissions de vente ({rows.length})</TabsTrigger>
-              <TabsTrigger value="monthly">Forfaits mensuels</TabsTrigger>
+              <TabsTrigger value="monthly">Forfaits mensuels ({stats.monthlyRows.length})</TabsTrigger>
+              <TabsTrigger value="daily">Journaliers / horaires / forfaits ({dailyRows.length})</TabsTrigger>
             </TabsList>
             <TabsContent value="monthly">
               <MonthlyOrderCommissions data={stats} canManage={can("commissions.manage")} onChanged={snapshot.refresh} />
             </TabsContent>
+            <TabsContent value="daily">
+              <p className="mb-3 text-sm text-muted-foreground">Honoraires journaliers ou horaires calculés sur la durée confirmée, et forfaits uniques des prestations : {formatMad(stats.dailyCommission)} au total, dont {formatMad(stats.dailyUnpaidCommission)} à régler. Ces montants se règlent pour la période complète et ne créent pas de renouvellement mensuel.</p>
+              <CommissionHistoryTable rows={dailyRows} showBillingBasis canDeclarePayment={can("commissions.manage")} onChanged={snapshot.refresh} />
+            </TabsContent>
             <TabsContent value="history">
-              <p className="mb-3 text-sm text-muted-foreground">Commissions ponctuelles des ventes enregistrées depuis le nouveau départ. {formatMad(stats.saleCommission - stats.saleUnpaidCommission)} réglés et {formatMad(stats.saleUnpaidCommission)} non réglés. Les locations et l’aide à domicile figurent dans l’onglet mensuel.</p>
-              <CommissionHistoryTable rows={rows} />
+              <p className="mb-3 text-sm text-muted-foreground">Commissions ponctuelles des ventes enregistrées depuis le nouveau départ. {formatMad(stats.saleCommission - stats.saleUnpaidCommission)} réglés et {formatMad(stats.saleUnpaidCommission)} non réglés. Les locations et prestations figurent dans les forfaits mensuels ou les honoraires journaliers, horaires ou forfaitaires selon leur facturation.</p>
+              <CommissionHistoryTable rows={rows} canDeclarePayment={can("commissions.manage")} onChanged={snapshot.refresh} />
             </TabsContent>
           </Tabs>
         </TabsContent>
@@ -106,8 +114,29 @@ export function AdminCommissionsPage() {
   );
 }
 
-function CommissionHistoryTable({ rows }: { rows: CommissionOverview["rows"] }) {
-  return rows.length === 0 ? (
+function CommissionHistoryTable({ rows, showBillingBasis = false, canDeclarePayment = false, onChanged }: {
+  rows: CommissionOverview["rows"]; showBillingBasis?: boolean; canDeclarePayment?: boolean; onChanged?: () => void;
+}) {
+  const markPaid = useMutation(api.commissions.markPaid);
+  const [paymentTarget, setPaymentTarget] = useState<CommissionOverview["rows"][number] | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function confirmPayment() {
+    if (!paymentTarget) return;
+    setSaving(true);
+    try {
+      await markPaid({quoteId: paymentTarget.quoteId});
+      setPaymentTarget(null);
+      onChanged?.();
+      toast.success("La commission est déclarée réglée.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Impossible d’enregistrer le règlement.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <>{rows.length === 0 ? (
         <Card className="p-8 text-center text-sm text-muted-foreground">
           Aucune commission enregistrée.
         </Card>
@@ -119,6 +148,7 @@ function CommissionHistoryTable({ rows }: { rows: CommissionOverview["rows"] }) 
                 <tr className="text-left text-xs text-muted-foreground">
                   <th className="px-4 py-2.5 font-medium">Commande</th>
                   <th className="px-4 py-2.5 font-medium">Fournisseur</th>
+                  {showBillingBasis ? <th className="px-4 py-2.5 font-medium whitespace-nowrap">Facturation</th> : null}
                   <th className="px-4 py-2.5 font-medium text-right whitespace-nowrap">
                     Prix client
                   </th>
@@ -139,6 +169,7 @@ function CommissionHistoryTable({ rows }: { rows: CommissionOverview["rows"] }) 
                         <span className="mt-1 block text-[10px] font-sans text-muted-foreground">{row.orderType}</span>
                       </td>
                       <td className="px-4 py-3">{row.supplierName}</td>
+                      {showBillingBasis ? <td className="px-4 py-3 whitespace-nowrap"><Tag>{row.frequency === "flat" ? "Forfait" : row.frequency === "hourly" ? "Horaire" : "Journalier"}</Tag></td> : null}
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {formatMad(row.finalPrice)}
                       </td>
@@ -163,6 +194,9 @@ function CommissionHistoryTable({ rows }: { rows: CommissionOverview["rows"] }) 
                           {row.hasReceipt ? (
                             <AdminCommissionReceiptButton quoteId={row.quoteId} />
                           ) : null}
+                          {canDeclarePayment && row.frequency !== "monthly" && !row.commissionPaid ? (
+                            <Button size="sm" aria-label={`Déclarer payé pour ${row.orderRef}`} onClick={() => setPaymentTarget(row)}>Déclarer payé</Button>
+                          ) : null}
                           <Button size="sm" variant="outline" asChild>
                             <Link href={`/admin/orders/${row.orderId}`}>Voir</Link>
                           </Button>
@@ -174,7 +208,23 @@ function CommissionHistoryTable({ rows }: { rows: CommissionOverview["rows"] }) 
             </table>
           </div>
         </Card>
-      );
+      )}
+    <Dialog open={paymentTarget !== null} onOpenChange={open => {if (!open && !saving) setPaymentTarget(null);}}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{paymentTarget?.frequency === "daily" || paymentTarget?.frequency === "hourly" || paymentTarget?.frequency === "flat" ? "Déclarer l’honoraire réglé" : "Déclarer la commission de vente réglée"}</DialogTitle>
+          <DialogDescription>
+            {paymentTarget?.orderRef} — {paymentTarget ? formatMad(paymentTarget.commissionAmount) : ""} pour toute la période confirmée.
+            Cette action enregistre le règlement reçu ; elle n’effectue aucun transfert d’argent.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={() => setPaymentTarget(null)}>Annuler</Button>
+          <Button disabled={saving} onClick={() => void confirmPayment()}>{saving ? "Enregistrement…" : "Confirmer le règlement"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
 
 function AdminCommissionReceiptButton({

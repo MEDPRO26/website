@@ -4,19 +4,24 @@ import { logAudit } from "./auditLog";
 import { appendOrderEvent } from "./orderEvents";
 import { formatStatusChange } from "./orderStatus";
 import { supplierTotal } from "./pricing";
+import { billingDate } from "../../lib/crm/recurring-commissions";
 import { notifyStaff } from "./notifications";
 import { ensureDraftClientOffer } from "./clientOffer";
+import { isLocationOrderType, isServiceOrderType, parseDurationDays, resolveOrderDuration } from "../../lib/crm/order-scheduling";
+import { declaredCommissionTotal, rentalBillingQuantityForOrder, rentalBillingPeriod, rentalRateTotal, formatRentalCommissionRate, type RentalCommissionFrequency } from "../../lib/crm/rental-commission";
 
 type SubmitQuoteInput = {
   orderId: Id<"orders">;
   supplierId: Id<"suppliers">;
   basePrice: number;
+  rentalUnitPrice?: number;
   deliveryFee: number;
   installFee: number;
   otherFee: number;
   commissionPct: number;
   commissionAmount?: number;
-  pricingMode?: "hour" | "day" | "flat";
+  commissionFrequency?: RentalCommissionFrequency;
+  pricingMode?: "hour" | "day" | "month" | "flat";
   unitPrice?: number;
   quantity?: number;
   serviceInclusions?: string;
@@ -61,16 +66,88 @@ export async function upsertSupplierQuote(ctx: MutationCtx, args: SubmitQuoteInp
     )
     .unique();
 
+  if (args.commissionAmount !== undefined && !Number.isFinite(args.commissionAmount)) {
+    throw new Error("Indiquez un honoraire valide.");
+  }
+  const isRental = isLocationOrderType(order.type);
+  const isService = isServiceOrderType(order.type);
+  const isPeriodic = isRental || isService;
+  if (args.commissionFrequency && !isPeriodic) throw new Error("Le choix journalier / mensuel est réservé aux locations ou aux prestations.");
+  const duration = resolveOrderDuration(order.duration, order.desiredDate);
+  // Forfait is always one-off; other legacy clients that omit the frequency retain their monthly meaning.
+  const commissionFrequency = isPeriodic
+    ? isService && args.pricingMode === "flat" ? "flat" : args.commissionFrequency ?? existing?.commissionFrequency ?? (existing ? "monthly" : order.rentalCommissionFrequency ?? "monthly")
+    : undefined;
+  if (commissionFrequency === "flat" && !isService) throw new Error("Le forfait unique est réservé aux prestations.");
+  if (commissionFrequency === "hourly" && !isService) throw new Error("Le tarif horaire est réservé aux prestations.");
+  const commissionDailyDays = commissionFrequency === "daily" ? parseDurationDays(duration, order.desiredDate) ?? undefined : undefined;
+  if (args.rentalUnitPrice !== undefined && !isRental) throw new Error("Le tarif de location est réservé aux locations.");
+  const rentalUnitPrice = args.rentalUnitPrice ?? existing?.rentalUnitPrice;
+  if (rentalUnitPrice !== undefined && (!Number.isFinite(rentalUnitPrice) || rentalUnitPrice <= 0)) throw new Error("Indiquez un tarif de location valide.");
+  if (existing?.rentalUnitPrice !== undefined && args.rentalUnitPrice === undefined && args.basePrice !== existing.basePrice) {
+    throw new Error("Actualisez le formulaire et indiquez le tarif unitaire de location.");
+  }
+  const billingStart = billingDate(order.rentalStartAt ?? order.createdAt ?? now);
+  const rentalBillingQuantity = rentalUnitPrice !== undefined
+    ? rentalBillingQuantityForOrder(commissionFrequency!, duration, order.desiredDate, billingStart)
+    : undefined;
+  const commissionMonthlyPeriods = commissionFrequency === "monthly" && (rentalUnitPrice !== undefined || isService)
+    ? rentalBillingQuantityForOrder("monthly", duration, order.desiredDate, billingStart) : undefined;
+  const billingPeriod = commissionMonthlyPeriods !== undefined
+    ? rentalBillingPeriod(duration, order.desiredDate, billingStart) : null;
+  let serviceQuantity = args.quantity;
+  let resolvedBasePrice = rentalUnitPrice !== undefined
+    ? rentalRateTotal(rentalUnitPrice, rentalBillingQuantity ?? 0)
+    : args.basePrice;
+  if (isService) {
+    if (args.deliveryFee || args.installFee || args.otherFee) throw new Error("Intégrez les frais de la prestation dans son tarif et ses inclusions.");
+    if (!args.pricingMode || !Number.isFinite(args.unitPrice) || args.unitPrice! <= 0) throw new Error("Indiquez le type de tarif et le tarif unitaire de la prestation.");
+    if (!args.serviceInclusions?.trim()) throw new Error("Décrivez ce que comprend la prestation.");
+    if (commissionFrequency === "flat" && args.pricingMode !== "flat") throw new Error("Un honoraire forfaitaire nécessite un tarif forfaitaire.");
+    if (commissionFrequency === "hourly" && args.pricingMode !== "hour") throw new Error("La facturation horaire nécessite un tarif à l’heure.");
+    if (args.pricingMode === "month" && commissionFrequency !== "monthly") throw new Error("Un tarif au mois nécessite une facturation mensuelle.");
+    if (args.pricingMode === "day" || args.pricingMode === "month") {
+      serviceQuantity = rentalBillingQuantityForOrder(args.pricingMode === "day" ? "daily" : "monthly", duration, order.desiredDate, billingStart);
+      if (args.quantity !== undefined && args.quantity !== serviceQuantity) throw new Error("La quantité doit correspondre à la période confirmée de la prestation.");
+    } else if (args.pricingMode === "flat") serviceQuantity = 1;
+    if (!Number.isFinite(serviceQuantity) || serviceQuantity! <= 0) throw new Error("Indiquez une quantité de prestation valide.");
+    resolvedBasePrice = rentalRateTotal(args.unitPrice!, serviceQuantity!);
+  }
+  for (const amount of [resolvedBasePrice, args.deliveryFee, args.installFee, args.otherFee]) {
+    if (!Number.isFinite(amount) || amount < 0) throw new Error("Les montants doivent être positifs et valides.");
+  }
+  const commissionHourlyHours = commissionFrequency === "hourly" ? serviceQuantity : undefined;
+  const agreed = {commissionAmount: args.commissionAmount, commissionFrequency, commissionDailyDays, commissionHourlyHours};
+  if (commissionFrequency === "daily" || commissionFrequency === "hourly") declaredCommissionTotal(agreed);
+  if (existing && (existing.commissionAmount !== args.commissionAmount ||
+      existing.commissionPct !== (args.commissionAmount !== undefined ? 0 : args.commissionPct) ||
+      (existing.commissionFrequency ?? (isPeriodic ? "monthly" : undefined)) !== commissionFrequency ||
+      existing.commissionDailyDays !== commissionDailyDays || existing.commissionHourlyHours !== commissionHourlyHours ||
+      existing.basePrice !== resolvedBasePrice || existing.rentalUnitPrice !== rentalUnitPrice ||
+      isService && (existing.pricingMode !== args.pricingMode || existing.unitPrice !== args.unitPrice || existing.quantity !== serviceQuantity) ||
+      existing.deliveryFee !== args.deliveryFee || existing.installFee !== args.installFee || existing.otherFee !== args.otherFee ||
+      billingPeriod !== null && (existing.commissionRecurringStartDate !== billingPeriod.startDate || existing.commissionRecurringEndDate !== billingPeriod.endDate))) {
+    const payment = await ctx.db.query("orderCommissionPayments").withIndex("by_quoteId_periodDate", q => q.eq("quoteId", existing._id)).first();
+    if (existing.commissionPaidAt || payment) throw new Error("Un règlement existe déjà. Conservez l’honoraire enregistré et contactez l’administrateur pour une correction.");
+  }
+
   const quoteFields = {
-    basePrice: args.basePrice,
+    basePrice: resolvedBasePrice,
+    rentalUnitPrice,
+    rentalBillingQuantity,
+    commissionRecurringStartDate: billingPeriod?.startDate, commissionRecurringEndDate: billingPeriod?.endDate,
     deliveryFee: args.deliveryFee,
     installFee: args.installFee,
     otherFee: args.otherFee,
     commissionPct: args.commissionAmount !== undefined ? 0 : args.commissionPct,
     commissionAmount: args.commissionAmount,
+    commissionFrequency,
+    commissionDailyDays,
+    commissionHourlyHours,
+    commissionMonthlyPeriods,
     pricingMode: args.pricingMode,
     unitPrice: args.unitPrice,
-    quantity: args.quantity,
+    quantity: serviceQuantity,
     serviceInclusions: args.serviceInclusions,
     notes: args.notes,
     status: "submitted" as const,
@@ -103,7 +180,7 @@ export async function upsertSupplierQuote(ctx: MutationCtx, args: SubmitQuoteInp
   });
 
   const total = supplierTotal({
-    basePrice: args.basePrice,
+    basePrice: resolvedBasePrice,
     deliveryFee: args.deliveryFee,
     installFee: args.installFee,
     otherFee: args.otherFee,
@@ -128,17 +205,19 @@ export async function upsertSupplierQuote(ctx: MutationCtx, args: SubmitQuoteInp
     });
   }
 
+  const rentalLabel = rentalUnitPrice !== undefined && commissionFrequency
+    ? ` · location ${formatRentalCommissionRate(rentalUnitPrice, commissionFrequency)} × ${rentalBillingQuantity} ${commissionFrequency === "daily" ? "jours" : "mois"}` : "";
   const commissionLabel =
     args.commissionAmount !== undefined
-      ? ` · commission S2MBO ${args.commissionAmount.toLocaleString("fr-FR")} MAD`
+      ? ` · commission S2MBO ${commissionFrequency ? formatRentalCommissionRate(args.commissionAmount, commissionFrequency) : `${args.commissionAmount.toLocaleString("fr-FR")} MAD`}${commissionFrequency === "hourly" ? ` × ${commissionHourlyHours} heures = ${declaredCommissionTotal(agreed)} MAD` : commissionFrequency === "daily" ? ` × ${commissionDailyDays} jours = ${declaredCommissionTotal(agreed)} MAD` : ""}`
       : "";
 
   await appendOrderEvent(ctx, {
     orderId: args.orderId,
     type: "quote",
     label: args.submittedBySupplier
-      ? `Prix confirmé par le fournisseur · ${total.toLocaleString("fr-FR")} MAD${commissionLabel}`
-      : `Prix fournisseur enregistré · ${total.toLocaleString("fr-FR")} MAD${commissionLabel}`,
+      ? `Prix confirmé par le fournisseur · ${total.toLocaleString("fr-FR")} MAD${rentalLabel}${commissionLabel}`
+      : `Prix fournisseur enregistré · ${total.toLocaleString("fr-FR")} MAD${rentalLabel}${commissionLabel}`,
     actorStaffId: args.actorStaffId,
   });
 

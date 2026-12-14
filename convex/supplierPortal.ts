@@ -8,15 +8,20 @@ import { formatStatusChange, supplierCanSeeClientContact } from "./lib/orderStat
 import { resolveOrderClientName } from "./lib/orderClient";
 import { getQuotePricing } from "./lib/quotePricing";
 import { upsertSupplierQuote } from "./lib/submitSupplierQuote";
+import { serviceQuoteForSchedule } from "./lib/rescheduleServiceQuote";
+import { ensureDraftClientOffer } from "./lib/clientOffer";
 import { notifyStaff } from "./lib/notifications";
 import { logAudit } from "./lib/auditLog";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { commissionPaymentMethodValidator } from "./validators";
 import { commissionPaymentLabel } from "../lib/crm/commission-payment";
+import { commissionFrequency, validBillingDate } from "../lib/crm/recurring-commissions";
 import {
   isLocationOrderType,
   isServiceOrderType,
+  parseDesiredDateRangeToIso,
+  normalizeServiceSchedule,
 } from "../lib/crm/order-scheduling";
 import {
   resolveSupplierPartnerKind,
@@ -55,6 +60,8 @@ async function markOrderDeliveredBySupplier(
 
   const now = Date.now();
   const fromStatus = args.order.status;
+  const isService = isServiceOrderType(args.order.type);
+  const completionLabel = isService ? "prestation confirmée" : "commande livrée";
   await ctx.db.patch(args.orderId, {
     status: "terminee",
     updatedAt: now,
@@ -63,7 +70,7 @@ async function markOrderDeliveredBySupplier(
   await appendOrderEvent(ctx, {
     orderId: args.orderId,
     type: "status_change",
-    label: `${args.supplier.name} - commande livrée`,
+    label: `${args.supplier.name} - ${completionLabel}`,
     fromStatus,
     toStatus: "terminee",
     actorStaffId: args.staff._id,
@@ -71,8 +78,8 @@ async function markOrderDeliveredBySupplier(
 
   await notifyStaff(ctx, "order_delivered", {
     type: "order",
-    title: `${args.supplier.name} - commande livrée`,
-    description: `${args.order.ref} · livraison confirmée au client`,
+    title: `${args.supplier.name} - ${completionLabel}`,
+    description: `${args.order.ref} · ${isService ? "prestation" : "livraison"} confirmée au client`,
     link: `/admin/orders/${args.orderId}`,
     entityId: args.orderId,
   });
@@ -450,73 +457,46 @@ export const markInContactWithClient = mutation({
 });
 
 export const updateOrderScheduling = mutation({
-  args: {
-    orderId: v.id("orders"),
-    desiredDate: v.string(),
-    duration: v.string(),
-    slot: v.string(),
-  },
+  args: {orderId: v.id("orders"), desiredDate: v.string(), duration: v.string(), slot: v.string()},
+  returns: v.object({ok: v.literal(true)}),
   handler: async (ctx, args) => {
-    const { staff, supplier } = await requireSupplierStaff(ctx);
+    const {staff, supplier} = await requireSupplierStaff(ctx);
     const order = await ctx.db.get(args.orderId);
-    if (!order || order.supplierId !== supplier._id) {
-      throw new Error("Commande introuvable.");
+    if (!order || order.supplierId !== supplier._id) throw new Error("Commande introuvable.");
+    if (!isServiceOrderType(order.type)) throw new Error("La période ne peut être modifiée que pour un service à domicile.");
+    const allowed = new Set(["envoyee_fournisseur", "vue_fournisseur", "en_contact_client", "prix_recu", "offre_envoyee", "acceptee", "planifiee", "en_cours"]);
+    if (!allowed.has(order.status)) throw new Error("Cette prestation est clôturée ou annulée. Contactez l’administrateur pour modifier son planning.");
+    // Derive duration from the dates; never trust a submitted duration to determine the bill.
+    const schedule = normalizeServiceSchedule(args.desiredDate, args.slot);
+    if (schedule.desiredDate === order.desiredDate && schedule.slot === order.slot && schedule.duration === order.duration) return {ok: true as const};
+    const previousSchedule = JSON.stringify({desiredDate: order.desiredDate, slot: order.slot, duration: order.duration});
+    const quote = await ctx.db.query("orderSupplierQuotes")
+      .withIndex("by_orderId_supplierId", q => q.eq("orderId", order._id).eq("supplierId", supplier._id)).unique();
+    if (quote) {
+      const payment = await ctx.db.query("orderCommissionPayments").withIndex("by_quoteId_periodDate", q => q.eq("quoteId", quote._id)).first();
+      if (quote.commissionPaidAt || payment) throw new Error("Un règlement existe déjà. Contactez l’administrateur pour modifier le planning et ses montants.");
     }
-
-    if (!isServiceOrderType(order.type)) {
-      throw new Error(
-        "La période ne peut être modifiée que pour un service à domicile."
-      );
-    }
-
-    const allowed = new Set([
-      "envoyee_fournisseur",
-      "vue_fournisseur",
-      "en_contact_client",
-      "prix_recu",
-      "offre_envoyee",
-      "acceptee",
-      "planifiee",
-      "en_cours",
-    ]);
-    if (!allowed.has(order.status)) {
-      throw new Error("Cette commande ne peut plus être modifiée.");
-    }
-
-    const desiredDate = args.desiredDate.trim();
-    const duration = args.duration.trim();
-    const slot = args.slot.trim();
-    if (!desiredDate || !duration || !slot) {
-      throw new Error("Indiquez la période et le créneau confirmés avec le client.");
-    }
-
     const now = Date.now();
-    await ctx.db.patch(args.orderId, {
-      desiredDate,
-      duration,
-      slot,
-      updatedAt: now,
-    });
-
-    await appendOrderEvent(ctx, {
-      orderId: args.orderId,
-      type: "note",
-      label: `${supplier.name} — période confirmée : ${desiredDate} · ${slot}`,
-      actorStaffId: staff._id,
-    });
-
-    await logAudit(ctx, {
-      actorStaffId: staff._id,
-      actorName: staff.name,
-      action: "update",
-      entityType: "order",
-      entityId: args.orderId,
-      entityLabel: order.ref,
-      fromValue: order.desiredDate ?? "—",
-      toValue: desiredDate,
-    });
-
-    return { ok: true as const };
+    const updatedOrder = {...order, ...schedule, updatedAt: now};
+    if (quote?.status === "submitted") {
+      const updated = serviceQuoteForSchedule(quote, updatedOrder);
+      const fields = {basePrice: updated.basePrice, quantity: updated.quantity,
+        commissionDailyDays: updated.commissionDailyDays, commissionHourlyHours: updated.commissionHourlyHours,
+        commissionMonthlyPeriods: updated.commissionMonthlyPeriods, commissionRecurringStartDate: updated.commissionRecurringStartDate,
+        commissionRecurringEndDate: updated.commissionRecurringEndDate, updatedAt: now};
+      await ctx.db.patch(quote._id, fields);
+      await ensureDraftClientOffer(ctx, {orderId: order._id, quoteId: quote._id, quote: {...updated, updatedAt: now}, order: updatedOrder, actorStaffId: staff._id});
+    } else if (quote) {
+      // Draft rates remain available, but stale quantities must be confirmed against the new schedule.
+      await ctx.db.patch(quote._id, {quantity: undefined, commissionDailyDays: undefined, commissionHourlyHours: undefined,
+        commissionMonthlyPeriods: undefined, updatedAt: now});
+    }
+    await ctx.db.patch(order._id, {...schedule, updatedAt: now});
+    await appendOrderEvent(ctx, {orderId: order._id, type: "note",
+      label: `${supplier.name} — planning confirmé avec le client : ${schedule.desiredDate} · ${schedule.slot}`, actorStaffId: staff._id});
+    await logAudit(ctx, {actorStaffId: staff._id, actorName: staff.name, action: "update", entityType: "order", entityId: order._id, entityLabel: order.ref,
+      fromValue: previousSchedule, toValue: JSON.stringify(schedule)});
+    return {ok: true as const};
   },
 });
 
@@ -591,26 +571,31 @@ export const submitQuote = mutation({
   args: {
     orderId: v.id("orders"),
     basePrice: v.number(),
+    rentalUnitPrice: v.optional(v.number()),
     deliveryFee: v.optional(v.number()),
     installFee: v.optional(v.number()),
     otherFee: v.optional(v.number()),
     commissionAmount: v.optional(v.number()),
+    commissionFrequency: v.optional(v.union(v.literal("daily"), v.literal("monthly"), v.literal("hourly"), v.literal("flat"))),
     pricingMode: v.optional(
-      v.union(v.literal("hour"), v.literal("day"), v.literal("flat"))
+      v.union(v.literal("hour"), v.literal("day"), v.literal("month"), v.literal("flat"))
     ),
     unitPrice: v.optional(v.number()),
     quantity: v.optional(v.number()),
     serviceInclusions: v.optional(v.string()),
     notes: v.optional(v.string()),
   },
+  returns: v.object({alreadyDelivered: v.boolean()}),
   handler: async (ctx, args) => {
     return await confirmDeliveryHandler(ctx, {
       orderId: args.orderId,
       basePrice: args.basePrice,
+      rentalUnitPrice: args.rentalUnitPrice,
       deliveryFee: args.deliveryFee,
       installFee: args.installFee,
       otherFee: args.otherFee,
       commissionAmount: args.commissionAmount,
+      commissionFrequency: args.commissionFrequency,
       pricingMode: args.pricingMode,
       unitPrice: args.unitPrice,
       quantity: args.quantity,
@@ -625,11 +610,13 @@ async function confirmDeliveryHandler(
   args: {
     orderId: Id<"orders">;
     basePrice?: number;
+    rentalUnitPrice?: number;
     deliveryFee?: number;
     installFee?: number;
     otherFee?: number;
     commissionAmount?: number;
-    pricingMode?: "hour" | "day" | "flat";
+    commissionFrequency?: "daily" | "monthly" | "hourly" | "flat";
+    pricingMode?: "hour" | "day" | "month" | "flat";
     unitPrice?: number;
     quantity?: number;
     serviceInclusions?: string;
@@ -653,7 +640,8 @@ async function confirmDeliveryHandler(
   if (isServiceOrderType(order.type)) {
     const desiredDate = order.desiredDate?.trim();
     const slot = order.slot?.trim();
-    if (!desiredDate || !slot) {
+    const range = parseDesiredDateRangeToIso(desiredDate);
+    if (!desiredDate || !slot || !validBillingDate(range.from) || !validBillingDate(range.to) || range.to < range.from) {
       throw new Error(
         "Indiquez la période et le créneau confirmés avec le client avant de confirmer la prestation."
       );
@@ -668,6 +656,19 @@ async function confirmDeliveryHandler(
     .unique();
 
   const hasPriceInput = args.basePrice !== undefined && args.basePrice > 0;
+  if (order.status === "terminee") {
+    if (!existingQuote || existingQuote.status !== "submitted") throw new Error("Cette commande est déjà clôturée sans devis fournisseur confirmé.");
+    const unchanged = !hasPriceInput || args.basePrice === existingQuote.basePrice &&
+      (args.deliveryFee ?? 0) === existingQuote.deliveryFee && (args.installFee ?? 0) === existingQuote.installFee &&
+      (args.otherFee ?? 0) === existingQuote.otherFee && args.commissionAmount === existingQuote.commissionAmount &&
+      (args.commissionFrequency === undefined || args.commissionFrequency === existingQuote.commissionFrequency) &&
+      (args.rentalUnitPrice === undefined || args.rentalUnitPrice === existingQuote.rentalUnitPrice) &&
+      (args.pricingMode === undefined || args.pricingMode === existingQuote.pricingMode) &&
+      (args.unitPrice === undefined || args.unitPrice === existingQuote.unitPrice) &&
+      (args.quantity === undefined || args.quantity === existingQuote.quantity);
+    if (!unchanged) throw new Error("Cette commande est déjà confirmée. Contactez l’administrateur pour corriger son devis.");
+    return {alreadyDelivered: true};
+  }
   const isLocation = isLocationOrderType(order.type);
 
   if (hasPriceInput) {
@@ -676,28 +677,23 @@ async function confirmDeliveryHandler(
     if (!commissionAmount || commissionAmount <= 0) {
       throw new Error(
         isLocation
-          ? "Indiquez l'honoraire mensuel S2MBO (MAD) que vous reversez chaque mois."
+          ? "Indiquez l'honoraire S2MBO et choisissez journalier ou mensuel."
           : "La commission S2MBO est obligatoire. Indiquez le montant en MAD."
       );
     }
 
-    // Location matériel: declare monthly S2MBO fee (not charged on this order).
-    if (isLocation) {
-      await ctx.db.patch(supplier._id, {
-        monthlyFeeMad: commissionAmount,
-        updatedAt: Date.now(),
-      });
-    }
-
+    // Keep the rental rate and its daily/monthly basis on this order, never on the supplier profile.
     await upsertSupplierQuote(ctx, {
       orderId: args.orderId,
       supplierId: supplier._id,
       basePrice,
+      rentalUnitPrice: args.rentalUnitPrice,
       deliveryFee: args.deliveryFee ?? 0,
       installFee: args.installFee ?? 0,
       otherFee: args.otherFee ?? 0,
       commissionPct: 0,
-      commissionAmount: isLocation ? 0 : commissionAmount,
+      commissionAmount,
+      commissionFrequency: args.commissionFrequency,
       pricingMode: args.pricingMode,
       unitPrice: args.unitPrice,
       quantity: args.quantity,
@@ -709,7 +705,7 @@ async function confirmDeliveryHandler(
   } else if (!existingQuote || existingQuote.status !== "submitted") {
     throw new Error(
       isLocation
-        ? "Indiquez le prix et l'honoraire mensuel S2MBO avant de confirmer la livraison."
+        ? "Indiquez le prix et l'honoraire S2MBO avant de confirmer la livraison."
         : "Indiquez le prix et la commission dans le formulaire avant de confirmer la livraison."
     );
   }
@@ -726,12 +722,15 @@ export const confirmDelivery = mutation({
   args: {
     orderId: v.id("orders"),
     basePrice: v.optional(v.number()),
+    rentalUnitPrice: v.optional(v.number()),
     deliveryFee: v.optional(v.number()),
     installFee: v.optional(v.number()),
     otherFee: v.optional(v.number()),
     commissionAmount: v.optional(v.number()),
+    commissionFrequency: v.optional(v.union(v.literal("daily"), v.literal("monthly"), v.literal("hourly"), v.literal("flat"))),
     notes: v.optional(v.string()),
   },
+  returns: v.object({alreadyDelivered: v.boolean()}),
   handler: async (ctx, args) => confirmDeliveryHandler(ctx, args),
 });
 
@@ -1268,8 +1267,8 @@ export const listCommissions = query({
           if (!order || order.status !== "terminee") {
             return null;
           }
-          // Location matériel uses monthly S2MBO fee — skip per-order rows.
-          if (isLocationOrderType(order.type)) {
+          // Monthly rentals have recurring settlements; daily rentals use the full agreed period total.
+          if (isLocationOrderType(order.type) && commissionFrequency(order.type, quote) === "monthly") {
             return null;
           }
           const pricing = getQuotePricing(quote);
@@ -1333,7 +1332,7 @@ export const unpaidCommissionCount = query({
       if (!order || order.status !== "terminee") {
         continue;
       }
-      if (isLocationOrderType(order.type)) {
+      if (isLocationOrderType(order.type) && commissionFrequency(order.type, quote) === "monthly") {
         continue;
       }
       const pricing = getQuotePricing(quote);

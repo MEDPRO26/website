@@ -347,7 +347,7 @@ export function AdminOrderDetailPage({ orderId }: AdminOrderDetailPageProps) {
             icon={Receipt}
             title={
               /location/i.test(data.order.type)
-                ? "Prix fournisseur (abonnement mensuel S2MBO)"
+                ? "Prix fournisseur et honoraire S2MBO"
                 : "Prix fournisseur & commission S2MBO"
             }
           >

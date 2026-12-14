@@ -89,6 +89,7 @@ export default defineSchema({
     notes: v.optional(v.string()),
     assignedStaffId: v.optional(v.id("staff")),
     supplierId: v.optional(v.id("suppliers")),
+    rentalCommissionFrequency: v.optional(v.union(v.literal("daily"), v.literal("monthly"), v.literal("hourly"), v.literal("flat"))),
     rentalStartAt: v.optional(v.number()),
     rentalEndAt: v.optional(v.number()),
     rentalEndingNotifiedAt: v.optional(v.number()),
@@ -250,12 +251,19 @@ export default defineSchema({
   orderSupplierQuotes: defineTable({
     orderId: v.id("orders"),
     supplierId: v.id("suppliers"),
+    /** Agreed line total. The daily/monthly rate is stored separately to avoid double multiplication. */
     basePrice: v.number(),
+    rentalUnitPrice: v.optional(v.number()),
+    rentalBillingQuantity: v.optional(v.number()),
     deliveryFee: v.number(),
     installFee: v.number(),
     otherFee: v.number(),
     commissionPct: v.number(),
     commissionAmount: v.optional(v.number()),
+    commissionFrequency: v.optional(v.union(v.literal("daily"), v.literal("monthly"), v.literal("hourly"), v.literal("flat"))),
+    commissionDailyDays: v.optional(v.number()),
+    commissionHourlyHours: v.optional(v.number()),
+    commissionMonthlyPeriods: v.optional(v.number()),
     commissionPaidAt: v.optional(v.number()),
     commissionRecurringStartDate: v.optional(v.string()),
     commissionRecurringEndDate: v.optional(v.union(v.string(), v.null())),
@@ -263,7 +271,7 @@ export default defineSchema({
     commissionReceiptStorageId: v.optional(v.id("_storage")),
     /** Prestation pricing: hour / day / flat forfait. */
     pricingMode: v.optional(
-      v.union(v.literal("hour"), v.literal("day"), v.literal("flat"))
+      v.union(v.literal("hour"), v.literal("day"), v.literal("month"), v.literal("flat"))
     ),
     unitPrice: v.optional(v.number()),
     quantity: v.optional(v.number()),

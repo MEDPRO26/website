@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { Loader2, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDhPerMonth, formatMad, supplierTotal } from "@/lib/crm/pricing";
+import { formatMad, supplierTotal } from "@/lib/crm/pricing";
 import {
   estimatePrestationTotalHours,
   isLocationOrderType,
@@ -20,21 +20,32 @@ import {
   prestationModeLabel,
   type PrestationPricingMode,
 } from "@/lib/crm/order-scheduling";
-import { useSupplierSession } from "@/hooks/use-supplier-session";
+import { commissionFrequency } from "@/lib/crm/recurring-commissions";
+import { defaultRentalCommissionFrequency, rentalBillingQuantityForOrder, rentalRateTotal, formatRentalCommissionRate, type RentalCommissionFrequency } from "@/lib/crm/rental-commission";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 type SupplierQuoteFormProps = {
   orderId: Id<"orders">;
   orderType?: string;
   orderDuration?: string;
+  orderDesiredDate?: string;
+  orderBillingStartDate?: string;
+  rentalCommissionFrequency?: RentalCommissionFrequency;
   orderSlot?: string;
   schedulingComplete?: boolean;
   existingQuote?: {
     basePrice: number;
+    rentalUnitPrice?: number;
+    rentalBillingQuantity?: number;
     deliveryFee: number;
     installFee: number;
     otherFee: number;
     commissionAmount?: number;
+    commissionFrequency?: RentalCommissionFrequency;
+    commissionDailyDays?: number;
+    commissionHourlyHours?: number;
+    commissionMonthlyPeriods?: number;
     pricingMode?: PrestationPricingMode;
     unitPrice?: number;
     quantity?: number;
@@ -49,10 +60,18 @@ type SupplierQuoteFormProps = {
   onCancelledByClient?: () => void;
 };
 
-export function SupplierQuoteForm({
+export function SupplierQuoteForm(props: SupplierQuoteFormProps) {
+  const version = JSON.stringify([props.orderId, props.existingQuote, props.orderDuration, props.orderDesiredDate, props.orderBillingStartDate, props.orderSlot, props.rentalCommissionFrequency]);
+  return <SupplierQuoteFormFields key={version} {...props} />;
+}
+
+function SupplierQuoteFormFields({
   orderId,
   orderType,
   orderDuration,
+  orderDesiredDate,
+  orderBillingStartDate,
+  rentalCommissionFrequency,
   orderSlot,
   schedulingComplete = true,
   existingQuote,
@@ -65,168 +84,118 @@ export function SupplierQuoteForm({
   const submitQuote = useMutation(api.supplierPortal.submitQuote);
   const markUnavailable = useMutation(api.supplierPortal.markUnavailable);
   const cancelByClient = useMutation(api.supplierPortal.cancelByClient);
-  const { supplier } = useSupplierSession();
+
 
   const isService = isServiceOrderType(orderType);
   const isLocation = isLocationOrderType(orderType);
-  const durationDays = parseDurationDays(orderDuration);
+  const [rentalFrequency, setRentalFrequency] = useState<RentalCommissionFrequency>(() => isService && existingQuote?.pricingMode === "flat" && existingQuote.status !== "submitted" ? "flat" : defaultRentalCommissionFrequency(orderDuration, existingQuote, rentalCommissionFrequency));
+  const isFlat = isService && rentalFrequency === "flat";
+  const isHourly = isService && rentalFrequency === "hourly";
+  const isDaily = (isLocation || isService) && rentalFrequency === "daily";
+  const isMonthly = (isLocation || isService) ? rentalFrequency === "monthly" : commissionFrequency(orderType ?? "") === "monthly";
+  const rentalDays = existingQuote?.status === "submitted" && existingQuote?.commissionFrequency === "daily" ? existingQuote.commissionDailyDays : parseDurationDays(orderDuration, orderDesiredDate);
+  const rateLabel = isFlat ? "Honoraire forfaitaire S2MBO" : isHourly ? "Honoraire horaire S2MBO" : isDaily ? "Honoraire journalier S2MBO" : isMonthly ? "Honoraire mensuel S2MBO" : "Honoraire de S2MBO";
+  const isLegacyRentalQuote = isLocation && existingQuote?.status === "submitted" && existingQuote?.rentalUnitPrice === undefined;
+  const rentalQuantity = !isLocation ? 1 : existingQuote?.status === "submitted" && existingQuote?.commissionFrequency === rentalFrequency && existingQuote.rentalBillingQuantity !== undefined
+    ? existingQuote.rentalBillingQuantity : isDaily ? rentalDays : rentalBillingQuantityForOrder("monthly", orderDuration, orderDesiredDate, orderBillingStartDate);
+  const rentalQuantityLabel = `${rentalQuantity ?? "—"} ${isDaily ? "jours" : "mois"}`;
+  const legacyServiceQuote = isService && existingQuote?.status === "submitted" && existingQuote?.commissionFrequency === undefined;
+  const monthlyCommissionPeriods = existingQuote?.status === "submitted" && existingQuote.commissionMonthlyPeriods !== undefined ? existingQuote.commissionMonthlyPeriods : legacyServiceQuote ? 1 : rentalBillingQuantityForOrder("monthly", orderDuration, orderDesiredDate, orderBillingStartDate);
+  const durationDays = parseDurationDays(orderDuration, orderDesiredDate);
   const hoursPerDay = parseSlotHoursPerDay(orderSlot);
   const estimatedTotalHours = estimatePrestationTotalHours(
     orderDuration,
-    null,
+    orderDesiredDate,
     orderSlot
   );
 
-  const [pricingMode, setPricingMode] = useState<PrestationPricingMode>("day");
-  const [unitPrice, setUnitPrice] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [basePrice, setBasePrice] = useState("");
-  const [deliveryFee, setDeliveryFee] = useState("0");
-  const [installFee, setInstallFee] = useState("0");
-  const [otherFee, setOtherFee] = useState("0");
-  const [commissionAmount, setCommissionAmount] = useState("");
-  const [serviceInclusions, setServiceInclusions] = useState("");
-  const [notes, setNotes] = useState("");
+  const initialPricingMode = existingQuote?.pricingMode ?? (isFlat ? "flat" : isHourly ? "hour" : isService && isMonthly ? "month" : "day");
+  const [pricingMode, setPricingMode] = useState<PrestationPricingMode>(initialPricingMode);
+  const [unitPrice, setUnitPrice] = useState(existingQuote?.unitPrice !== undefined ? String(existingQuote.unitPrice) : "");
+  const [quantity, setQuantity] = useState(() => isService && existingQuote?.status !== "submitted" && (initialPricingMode === "day" || initialPricingMode === "month") ? defaultQuantityForMode(initialPricingMode) : existingQuote?.quantity !== undefined ? String(existingQuote.quantity) : isService ? defaultQuantityForMode(initialPricingMode) : "");
+  const [basePrice, setBasePrice] = useState(existingQuote ? existingQuote.rentalUnitPrice !== undefined ? String(existingQuote.rentalUnitPrice) : isLocation && !isLegacyRentalQuote ? "" : String(existingQuote.basePrice) : "");
+  const [deliveryFee, setDeliveryFee] = useState(String(existingQuote?.deliveryFee ?? 0));
+  const [installFee, setInstallFee] = useState(String(existingQuote?.installFee ?? 0));
+  const [otherFee, setOtherFee] = useState(String(existingQuote?.otherFee ?? 0));
+  const [commissionAmount, setCommissionAmount] = useState(existingQuote?.commissionAmount !== undefined && (!isLocation && !isService || existingQuote.status === "submitted" || existingQuote.commissionFrequency !== undefined) ? String(existingQuote.commissionAmount) : "");
+  const [serviceInclusions, setServiceInclusions] = useState(existingQuote?.serviceInclusions ?? "");
+  const [notes, setNotes] = useState(existingQuote?.notes ?? "");
   const [submitting, setSubmitting] = useState(false);
-  const [quantityTouched, setQuantityTouched] = useState(false);
+  const [quantityTouched, setQuantityTouched] = useState(existingQuote?.quantity !== undefined);
 
   const isSubmitted = existingQuote?.status === "submitted" || readOnly;
   const isSidebar = variant === "sidebar";
 
-  const defaultQuantityForMode = (mode: PrestationPricingMode) => {
+  function defaultQuantityForMode(mode: PrestationPricingMode) {
     if (mode === "hour" && estimatedTotalHours != null) {
       return String(estimatedTotalHours);
     }
     if (mode === "day" && durationDays != null) {
       return String(durationDays);
     }
-    if (mode === "flat") {
-      return "1";
-    }
+    if (mode === "month") return String(rentalBillingQuantityForOrder("monthly", orderDuration, orderDesiredDate, orderBillingStartDate));
+    if (mode === "flat") return "1";
     return "";
-  };
-
-  useEffect(() => {
-    if (!existingQuote) {
-      if (isService) {
-        setQuantity(defaultQuantityForMode(pricingMode));
-        setQuantityTouched(false);
-      }
-      if (
-        isLocation &&
-        supplier?.monthlyFeeMad != null &&
-        supplier.monthlyFeeMad > 0
-      ) {
-        setCommissionAmount(String(supplier.monthlyFeeMad));
-      }
-      return;
-    }
-    setBasePrice(String(existingQuote.basePrice));
-    setDeliveryFee(String(existingQuote.deliveryFee));
-    setInstallFee(String(existingQuote.installFee));
-    setOtherFee(String(existingQuote.otherFee));
-    setCommissionAmount(
-      isLocation && supplier?.monthlyFeeMad != null && supplier.monthlyFeeMad > 0
-        ? String(supplier.monthlyFeeMad)
-        : existingQuote.commissionAmount !== undefined
-          ? String(existingQuote.commissionAmount)
-          : ""
-    );
-    setNotes(existingQuote.notes ?? "");
-    setServiceInclusions(existingQuote.serviceInclusions ?? "");
-    if (existingQuote.pricingMode) {
-      setPricingMode(existingQuote.pricingMode);
-    }
-    if (existingQuote.unitPrice !== undefined) {
-      setUnitPrice(String(existingQuote.unitPrice));
-    }
-    if (existingQuote.quantity !== undefined) {
-      setQuantity(String(existingQuote.quantity));
-      setQuantityTouched(true);
-    } else if (isService) {
-      setQuantity(
-        defaultQuantityForMode(existingQuote.pricingMode ?? pricingMode)
-      );
-      setQuantityTouched(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once per quote
-  }, [
-    existingQuote,
-    isService,
-    isLocation,
-    supplier?.monthlyFeeMad,
-    durationDays,
-    estimatedTotalHours,
-  ]);
-
-  useEffect(() => {
-    if (!isService || isSubmitted || existingQuote || quantityTouched) {
-      return;
-    }
-    const next = defaultQuantityForMode(pricingMode);
-    if (next) {
-      setQuantity(next);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    isService,
-    isSubmitted,
-    existingQuote,
-    pricingMode,
-    durationDays,
-    estimatedTotalHours,
-    quantityTouched,
-  ]);
+  }
 
   const computedServiceTotal = useMemo(() => {
     if (!isService) {
       return 0;
     }
-    if (pricingMode === "flat") {
-      return Number(unitPrice) || 0;
-    }
     const unit = Number(unitPrice) || 0;
-    const qty = Number(quantity) || 0;
-    return Math.round(unit * qty);
+    const qty = pricingMode === "flat" ? 1 : Number(quantity) || 0;
+    return Number.isFinite(unit) && unit >= 0 && Number.isFinite(qty) && qty > 0 ? rentalRateTotal(unit, qty) : 0;
   }, [isService, pricingMode, unitPrice, quantity]);
 
+  const commissionHours = existingQuote?.status === "submitted" && existingQuote.commissionFrequency === "hourly" ? existingQuote.commissionHourlyHours : pricingMode === "hour" ? Number(quantity) : estimatedTotalHours;
+
   const preview = useMemo(() => {
-    const resolvedBase = isService ? computedServiceTotal : Number(basePrice) || 0;
+    const rentalRate = Math.max(0, Number(basePrice) || 0);
+    const resolvedBase = isService ? computedServiceTotal
+      : isLocation && !isLegacyRentalQuote ? rentalQuantity ? rentalRateTotal(rentalRate, rentalQuantity) : 0
+      : rentalRate;
     const total = supplierTotal({
       basePrice: resolvedBase,
       deliveryFee: isService ? 0 : Number(deliveryFee) || 0,
       installFee: isService ? 0 : Number(installFee) || 0,
       otherFee: isService ? 0 : Number(otherFee) || 0,
     });
-    const commission = Number(commissionAmount) || 0;
-    // Location: monthly fee is not deducted from this order.
-    const supplierKeep = isLocation
-      ? total
-      : Math.max(0, total - commission);
-    return { total, commission, clientPrice: total, supplierKeep, resolvedBase };
+    const rate = Math.max(0, Number(commissionAmount) || 0);
+    const commission = isHourly ? Math.round(rate * (commissionHours ?? 0) * 100) / 100 : isDaily ? Math.round(rate * (rentalDays ?? 0) * 100) / 100 : rate;
+    const commissionForPeriod = isMonthly && isService ? rentalRateTotal(rate, monthlyCommissionPeriods)
+      : isLocation && isMonthly && !isLegacyRentalQuote && rentalQuantity ? rentalRateTotal(rate, rentalQuantity) : commission;
+    const supplierKeep = total - commissionForPeriod;
+    return { total, commission, commissionForPeriod, clientPrice: total, supplierKeep, resolvedBase };
   }, [
     isService,
-    isLocation,
     computedServiceTotal,
     basePrice,
     deliveryFee,
     installFee,
     otherFee,
     commissionAmount,
+    isDaily,
+    isHourly,
+    commissionHours,
+    rentalDays,
+    rentalQuantity,
+    isLocation,
+    isMonthly,
+    isLegacyRentalQuote,
+    monthlyCommissionPeriods,
   ]);
 
   const basePriceLabel = useMemo(() => {
     const type = orderType?.toLowerCase() ?? "";
     if (type.includes("location")) {
-      return orderDuration
-        ? `Prix fournisseur (location ${orderDuration})`
-        : "Prix fournisseur (location)";
+      return isLegacyRentalQuote ? "Prix fournisseur (période complète)"
+        : isDaily ? "Prix fournisseur par jour" : "Prix fournisseur par mois";
     }
     if (isService) {
       return "Prix de la prestation";
     }
     return "Prix fournisseur";
-  }, [orderType, orderDuration, isService]);
+  }, [orderType, isDaily, isLegacyRentalQuote, isService]);
 
   const handleUnavailable = async () => {
     setSubmitting(true);
@@ -266,6 +235,14 @@ export function SupplierQuoteForm({
       return;
     }
 
+    if (isDaily && (!rentalDays || !Number.isSafeInteger(rentalDays))) {
+      toast.error("Indiquez une durée de location valide avant de confirmer l’honoraire journalier.");
+      return;
+    }
+    if (isHourly && (!commissionHours || !Number.isFinite(commissionHours) || commissionHours <= 0)) {
+      toast.error("Indiquez le nombre d’heures confirmé de la prestation.");
+      return;
+    }
     const commission = Number(commissionAmount);
     let base = 0;
     let qty: number | undefined;
@@ -273,7 +250,7 @@ export function SupplierQuoteForm({
 
     if (isService) {
       unit = Number(unitPrice);
-      if (!unit || unit <= 0) {
+      if (!Number.isFinite(unit) || !unit || unit <= 0) {
         toast.error(
           pricingMode === "flat"
             ? "Indiquez le montant forfaitaire de la prestation."
@@ -286,15 +263,15 @@ export function SupplierQuoteForm({
         qty = 1;
       } else {
         qty = Number(quantity);
-        if (!qty || qty <= 0) {
+        if (!Number.isFinite(qty) || !qty || qty <= 0) {
           toast.error(
             pricingMode === "hour"
               ? "Indiquez le nombre d'heures."
-              : "Indiquez le nombre de jours."
+              : pricingMode === "month" ? "Indiquez le nombre de mois." : "Indiquez le nombre de jours."
           );
           return;
         }
-        base = Math.round(unit * qty);
+        base = rentalRateTotal(unit, qty);
       }
       if (!serviceInclusions.trim()) {
         toast.error(
@@ -303,17 +280,17 @@ export function SupplierQuoteForm({
         return;
       }
     } else {
-      base = Number(basePrice);
-      if (!base || base <= 0) {
+      base = preview.resolvedBase;
+      if (!Number.isFinite(base) || base <= 0) {
         toast.error("Indiquez un prix matériel/service valide.");
         return;
       }
     }
 
-    if (!commissionAmount.trim() || Number.isNaN(commission) || commission <= 0) {
+    if (!commissionAmount.trim() || !Number.isFinite(commission) || commission <= 0) {
       toast.error(
         isLocation
-          ? "Indiquez l'honoraire mensuel S2MBO (MAD) que vous reversez chaque mois."
+          ? "Indiquez l’honoraire S2MBO propre à cette commande."
           : isService
             ? "L'honoraire de S2MBO est obligatoire. Indiquez le montant en MAD avant de confirmer la prestation."
             : "L'honoraire de S2MBO est obligatoire. Indiquez le montant en MAD avant de confirmer la livraison."
@@ -326,10 +303,12 @@ export function SupplierQuoteForm({
       await submitQuote({
         orderId,
         basePrice: base,
+        rentalUnitPrice: isLocation && !isLegacyRentalQuote ? Number(basePrice) : undefined,
         deliveryFee: isService ? 0 : Number(deliveryFee) || 0,
         installFee: isService ? 0 : Number(installFee) || 0,
         otherFee: isService ? 0 : Number(otherFee) || 0,
         commissionAmount: commission,
+        commissionFrequency: isLocation || isService ? rentalFrequency : undefined,
         pricingMode: isService ? pricingMode : undefined,
         unitPrice: isService ? unit : undefined,
         quantity: isService ? qty : undefined,
@@ -373,6 +352,7 @@ export function SupplierQuoteForm({
   const modeButtons: { mode: PrestationPricingMode; label: string }[] = [
     { mode: "hour", label: "À l'heure" },
     { mode: "day", label: "À la journée" },
+    { mode: "month", label: "Au mois" },
     { mode: "flat", label: "Forfait" },
   ];
 
@@ -382,7 +362,7 @@ export function SupplierQuoteForm({
         <div className="space-y-4">
           <div>
             <Label className={fieldLabelClass}>Type de tarif *</Label>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
               {modeButtons.map(({ mode, label }) => (
                 <button
                   key={mode}
@@ -390,13 +370,9 @@ export function SupplierQuoteForm({
                   disabled={isSubmitted}
                   onClick={() => {
                     setPricingMode(mode);
-                    if (!quantityTouched || !quantity) {
-                      const next = defaultQuantityForMode(mode);
-                      if (next) {
-                        setQuantity(next);
-                        setQuantityTouched(false);
-                      }
-                    }
+                    setRentalFrequency(mode === "flat" ? "flat" : mode === "hour" ? "hourly" : mode === "day" ? "daily" : "monthly");
+                    setQuantity(defaultQuantityForMode(mode));
+                    setQuantityTouched(false);
                   }}
                   className={cn(
                     "rounded-xl border px-2 py-2.5 text-xs font-semibold transition-colors",
@@ -436,18 +412,20 @@ export function SupplierQuoteForm({
 
           <div className={cn(pricingMode === "flat" ? "" : "grid grid-cols-2 gap-3")}>
             <div>
-              <Label className={fieldLabelClass}>
+              <Label className={fieldLabelClass} htmlFor="supplier-service-unit-price">
                 {pricingMode === "hour"
                   ? "Tarif / heure *"
                   : pricingMode === "day"
                     ? "Tarif / jour *"
-                    : "Montant forfaitaire *"}
+                    : pricingMode === "month" ? "Tarif / mois *" : "Montant forfaitaire *"}
               </Label>
               <div className="relative">
                 <Input
                   type="number"
                   min={0}
                   className={priceInputClass}
+                  id="supplier-service-unit-price"
+                  step="0.01"
                   value={unitPrice}
                   disabled={isSubmitted}
                   onChange={(e) => setUnitPrice(e.target.value)}
@@ -463,16 +441,17 @@ export function SupplierQuoteForm({
 
             {pricingMode !== "flat" ? (
               <div>
-                <Label className={fieldLabelClass}>
-                  {pricingMode === "hour" ? "Nombre d'heures *" : "Nombre de jours *"}
+                <Label className={fieldLabelClass} htmlFor="supplier-service-quantity">
+                  {pricingMode === "hour" ? "Nombre d'heures *" : pricingMode === "month" ? "Nombre de mois *" : "Nombre de jours *"}
                 </Label>
                 <Input
                   type="number"
                   min={0}
                   step={pricingMode === "hour" ? 0.25 : 1}
                   className={priceInputClass}
+                  id="supplier-service-quantity"
                   value={quantity}
-                  disabled={isSubmitted}
+                  disabled={isSubmitted || pricingMode === "day" || pricingMode === "month"}
                   onChange={(e) => {
                     setQuantityTouched(true);
                     setQuantity(e.target.value);
@@ -503,7 +482,7 @@ export function SupplierQuoteForm({
             <p className="rounded-lg bg-brand/5 px-3 py-2 text-xs text-brand-deep">
               {Number(unitPrice) || 0} MAD {prestationModeLabel(pricingMode)} ×{" "}
               {Number(quantity) || 0}{" "}
-              {pricingMode === "hour" ? "h" : "j"} ={" "}
+              {pricingMode === "hour" ? "h" : pricingMode === "month" ? "mois" : "j"} ={" "}
               <strong>{formatMad(computedServiceTotal)}</strong>
             </p>
           ) : null}
@@ -529,23 +508,22 @@ export function SupplierQuoteForm({
       ) : (
         <div className={cn("grid gap-3", isSidebar ? "grid-cols-1" : "grid-cols-2")}>
           <div className={isSidebar ? "" : "col-span-2 sm:col-span-1"}>
-            <Label className={fieldLabelClass}>{basePriceLabel} *</Label>
+            <Label className={fieldLabelClass} htmlFor="supplier-base-price">{basePriceLabel} *</Label>
             <div className="relative">
               <Input
                 type="number"
                 min={0}
-                className={priceInputClass}
+                id="supplier-base-price"
+                step="0.01"
+                className={cn(priceInputClass, isLocation && !isLegacyRentalQuote && "pr-24")}
                 value={basePrice}
                 disabled={isSubmitted}
                 onChange={(e) => setBasePrice(e.target.value)}
                 placeholder="Ex. 1200"
               />
-              {isSidebar ? (
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
-                  MAD
-                </span>
-              ) : null}
+              {isLocation && !isLegacyRentalQuote ? <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">DH / {isHourly ? "heure" : isDaily ? "jour" : "mois"}</span> : isSidebar ? <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">MAD</span> : null}
             </div>
+            {isLocation && !isLegacyRentalQuote ? <p className="mt-1.5 text-xs text-muted-foreground">{formatRentalCommissionRate(Number(basePrice) || 0, rentalFrequency)} × {rentalQuantityLabel} = {formatMad(preview.resolvedBase)}, hors livraison et installation.</p> : null}
           </div>
 
           <div className={cn(isSidebar ? "grid grid-cols-2 gap-3" : "contents")}>
@@ -603,23 +581,37 @@ export function SupplierQuoteForm({
         </div>
       )}
 
+      {isLocation || isService ? <div>
+        <Label className={fieldLabelClass} htmlFor="rental-commission-frequency">{isService ? "Facturation de la prestation et de l’honoraire" : "Mode de location"}</Label>
+        <Select value={rentalFrequency} disabled={isSubmitted} onValueChange={value => {
+          setRentalFrequency(value as RentalCommissionFrequency);
+          if (isService) {
+            const mode = value === "flat" ? "flat" : value === "hourly" ? "hour" : value === "daily" ? "day" : "month";
+            setPricingMode(mode);setQuantity(defaultQuantityForMode(mode));setQuantityTouched(false);
+          }
+        }}>
+          <SelectTrigger id="rental-commission-frequency" className="mt-1.5 w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>{isService ? <><SelectItem value="hourly">Horaire — par heure</SelectItem><SelectItem value="flat">Forfait — une seule fois</SelectItem></> : null}<SelectItem value="daily">Journalier — par jour</SelectItem><SelectItem value="monthly">Mensuel — par mois</SelectItem></SelectContent>
+        </Select>
+      </div> : null}
+
       <div>
-        <Label className={fieldLabelClass}>
-          {isLocation ? "Honoraire mensuel S2MBO *" : "Honoraire de S2MBO *"}
-        </Label>
+        <Label className={fieldLabelClass} htmlFor="supplier-commission-amount">{rateLabel} *</Label>
         <div className="relative">
           <Input
             type="number"
             min={0}
-            className={cn(priceInputClass, isLocation && "pr-24")}
+            id="supplier-commission-amount"
+            step="0.01"
+            className={cn(priceInputClass, (isMonthly || isDaily || isHourly) && "pr-24")}
             value={commissionAmount}
             disabled={isSubmitted}
             onChange={(e) => setCommissionAmount(e.target.value)}
-            placeholder={isLocation ? "Ex. 200" : "Ex. 180"}
+            placeholder={isMonthly ? "Ex. 200" : "Ex. 180"}
           />
-          {isLocation ? (
+          {isMonthly || isDaily || isHourly ? (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">
-              DH / mois
+              DH / {isHourly ? "heure" : isDaily ? "jour" : "mois"}
             </span>
           ) : isSidebar ? (
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">
@@ -628,11 +620,21 @@ export function SupplierQuoteForm({
           ) : null}
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
-          {isLocation
-            ? commissionAmount && Number(commissionAmount) > 0
-              ? `Vous reversez ${formatDhPerMonth(Number(commissionAmount))} à S2MBO (pas déduit de cette commande).`
-              : "Montant que vous reversez à S2MBO chaque mois (pas déduit de cette commande)."
-            : "Montant reversé à S2MBO pour cette commande."}
+          {isFlat
+            ? `Vous reversez ${formatMad(Number(commissionAmount) || 0)} à S2MBO une seule fois pour cette prestation, sans renouvellement.`
+            : isHourly
+            ? commissionHours && commissionHours > 0
+              ? `Vous reversez ${formatRentalCommissionRate(Number(commissionAmount) || 0, "hourly")} × ${commissionHours} heures, soit ${formatMad(preview.commission)} à S2MBO pour cette prestation.`
+              : "Renseignez le nombre d’heures confirmé pour calculer l’honoraire horaire."
+            : isDaily
+            ? rentalDays
+              ? `Vous reversez ${formatRentalCommissionRate(Number(commissionAmount) || 0, "daily")} × ${rentalDays} jour${rentalDays > 1 ? "s" : ""}, soit ${formatMad(preview.commission)} à S2MBO pour cette ${isService ? "prestation" : "location"}.`
+              : "Renseignez la durée de location pour calculer l’honoraire journalier."
+            : isMonthly
+              ? commissionAmount && Number(commissionAmount) > 0
+                ? `Vous reversez ${formatRentalCommissionRate(Number(commissionAmount), "monthly")} à S2MBO chaque mois pour cette commande.`
+                : "Commission propre à cette commande, renouvelée chaque mois pendant sa période."
+              : "Montant reversé à S2MBO pour cette commande."}
         </p>
       </div>
 
@@ -674,18 +676,24 @@ export function SupplierQuoteForm({
             value={formatMad(preview.resolvedBase)}
           />
         ) : (
-          <Row label="Sous-total" value={formatMad(preview.total)} />
+          <Row label={isLocation ? "Sous-total location" : "Sous-total"} value={formatMad(isLocation ? preview.resolvedBase : preview.total)} />
         )}
+        {isLocation ? <>
+          <Row label="Livraison" value={formatMad(Number(deliveryFee) || 0)} />
+          <Row label="Installation" value={formatMad(Number(installFee) || 0)} />
+          {Number(otherFee) ? <Row label="Autres frais" value={formatMad(Number(otherFee))} /> : null}
+        </> : null}
         <Row
-          label={isLocation ? "Honoraire mensuel S2MBO" : "Honoraire de S2MBO"}
+          label={isHourly ? `Honoraire S2MBO (${commissionHours ?? "—"} heures)` : isDaily ? `Honoraire S2MBO (${rentalDays ?? "—"} jours)` : rateLabel}
           value={
-            isLocation
-              ? `${formatDhPerMonth(preview.commission)}`
+            isMonthly
+              ? formatRentalCommissionRate(preview.commission, "monthly")
               : formatMad(preview.commission)
           }
         />
+        {isMonthly && (isLocation && !isLegacyRentalQuote || isService && !legacyServiceQuote) ? <Row label={`Honoraires sur la période (${isService ? `${monthlyCommissionPeriods} mois` : rentalQuantityLabel})`} value={formatMad(preview.commissionForPeriod)} /> : null}
         <Row
-          label="Votre part"
+          label={preview.supplierKeep < 0 ? "Solde après honoraire" : isMonthly && (isLegacyRentalQuote || legacyServiceQuote) ? "Votre part après la première commission" : "Votre part"}
           value={formatMad(preview.supplierKeep)}
           bold
         />
@@ -697,11 +705,21 @@ export function SupplierQuoteForm({
           />
         </div>
         <p className="pt-1 text-xs text-muted-foreground">
-          {isLocation
-            ? `Honoraire mensuel déclaré : ${formatDhPerMonth(preview.commission)} — non déduit de cette location.`
-            : `Vous conservez ${formatMad(preview.supplierKeep)} après honoraire.`}
+          {isFlat
+            ? `Forfait unique : ${formatMad(preview.commission)} d’honoraires pour toute la prestation. Aucun renouvellement mensuel.`
+            : isMonthly
+            ? isLocation && !isLegacyRentalQuote || isService && !legacyServiceQuote
+              ? `${formatRentalCommissionRate(Number(commissionAmount) || 0, "monthly")} × ${isService ? `${monthlyCommissionPeriods} mois` : rentalQuantityLabel} = ${formatMad(preview.commissionForPeriod)} pour la période confirmée. Chaque mois commencé est facturé en entier.`
+              : `Honoraire mensuel déclaré : ${formatRentalCommissionRate(preview.commission, "monthly")} pour cette commande.`
+            : isHourly
+              ? `${formatRentalCommissionRate(Number(commissionAmount) || 0, "hourly")} × ${commissionHours ?? "—"} heures = ${formatMad(preview.commission)} pour la période confirmée.`
+              : isDaily
+              ? `${formatRentalCommissionRate(Number(commissionAmount) || 0, "daily")} × ${rentalDays ?? "—"} jours = ${formatMad(preview.commission)} pour la période confirmée.`
+              : `Vous conservez ${formatMad(preview.supplierKeep)} après honoraire.`}
         </p>
       </div>
+
+      {preview.supplierKeep < 0 ? <p className="rounded-xl bg-warning-soft p-3 text-sm text-foreground">L’honoraire total dépasse le montant client de {formatMad(-preview.supplierKeep)}.</p> : null}
 
       {isSubmitted ? (
         <p

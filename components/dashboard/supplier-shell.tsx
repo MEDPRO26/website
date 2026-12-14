@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { useConvexAuth, useQuery } from "convex/react";
+import { useConvexAuth } from "convex/react";
 import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 import { SUPPLIER_LOGIN_PATH, partnerPortalBaseFromPath, loginPathForPartnerKind, homePathForPartnerKind } from "@/lib/auth-routes";
 import { resolveSupplierPartnerKind, supplierActivityBadgeLabel } from "@/lib/supplier-activity-types";
@@ -20,7 +20,7 @@ import {
   Download,
   Video,
 } from "lucide-react";
-import { api } from "@/convex/_generated/api";
+import { useSupplierCommissionReport } from "@/hooks/use-supplier-commission-report";
 import { useSupplierSession } from "@/hooks/use-supplier-session";
 import { useSupplierPwaInstall } from "@/hooks/use-supplier-pwa-install";
 import { Button } from "@/components/ui/button";
@@ -332,11 +332,8 @@ export function SupplierShell({ children }: { children: ReactNode }) {
     isSoinsPortal ? "Prestataire" : "Fournisseur"
   );
   const pwaInstall = useSupplierPwaInstall(supplier);
-  const unpaidCommissionCount = useQuery(
-    api.supplierPortal.unpaidCommissionCount,
-    canQuerySupplier && profileComplete ? {} : "skip"
-  );
-  const unpaidCount = unpaidCommissionCount ?? 0;
+  const commissionReport = useSupplierCommissionReport(canQuerySupplier && profileComplete);
+  const unpaidCount = commissionReport.rows?.filter(row => row.state === "due").length ?? 0;
   const partnerNav = buildPartnerNav(basePath);
 
   useEffect(() => {

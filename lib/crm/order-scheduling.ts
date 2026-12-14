@@ -79,11 +79,14 @@ export function inclusiveDayCount(fromIso: string, toIso: string): number | null
   if (end < start) {
     return null;
   }
-  const startMs = Date.parse(`${start}T12:00:00`);
-  const endMs = Date.parse(`${end}T12:00:00`);
-  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
-    return null;
-  }
+  const stamp = (value: string) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const result = Date.UTC(year, month - 1, day);
+    return new Date(result).toISOString().slice(0, 10) === value ? result : NaN;
+  };
+  const startMs = stamp(start);
+  const endMs = stamp(end);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return null;
   return Math.round((endMs - startMs) / DAY_MS) + 1;
 }
 
@@ -130,9 +133,11 @@ export function resolveOrderDuration(
   }
 
   const parts = range.split(/\s*[—–-]\s*/).map((part) => part.trim());
-  if (parts.length !== 2) {
-    return undefined;
+  if (parts.length === 1) {
+    const single = parseFrDateToIso(parts[0]);
+    return single ? formatDurationFromDateRange(single, single) : undefined;
   }
+  if (parts.length !== 2) return undefined;
 
   const fromIso = parseFrDateToIso(parts[0]);
   const toIso = parseFrDateToIso(parts[1]);
@@ -160,11 +165,12 @@ export function parseDurationDays(
   return Number.isFinite(days) && days > 0 ? days : null;
 }
 
-export type PrestationPricingMode = "hour" | "day" | "flat";
+export type PrestationPricingMode = "hour" | "day" | "month" | "flat";
 
 export function prestationModeLabel(mode: PrestationPricingMode) {
   if (mode === "hour") return "à l'heure";
   if (mode === "day") return "à la journée";
+  if (mode === "month") return "au mois";
   return "forfait";
 }
 
@@ -458,4 +464,25 @@ export function supplierIsEarlyClientContactPhase(status: string) {
     status === "prix_recu" ||
     status === "offre_envoyee"
   );
+}
+
+
+/** Validate and canonicalize a client-confirmed service period, including every daily time slot. */
+export function normalizeServiceSchedule(desiredDate: string, slot: string) {
+  const {from, to} = parseDesiredDateRangeToIso(desiredDate);
+  const duration = formatDurationFromDateRange(from, to);
+  if (!duration) throw new Error("Indiquez une période valide confirmée avec le client.");
+  const parts = slot.split(/\s*;\s*/);
+  if (parts.length > 8) throw new Error("Indiquez au maximum huit créneaux par jour.");
+  const slots = parts.map(part => {
+    const parsed = parseSlotToTimeSlotInput(part);
+    if (!parsed.allDay && (!parsed.from || !parsed.to || validateTimeSlotRange(parsed.from, parsed.to))) {
+      throw new Error("Indiquez un créneau valide : l’heure de fin doit être après le début.");
+    }
+    return parsed;
+  });
+  if (slots.length > 1 && slots.some(s => s.allDay)) throw new Error("Le créneau 24/24 doit être utilisé seul.");
+  const ordered = slots.filter(s => !s.allDay).sort((a,b) => a.from.localeCompare(b.from));
+  if (ordered.some((s,index) => index > 0 && s.from < ordered[index-1].to)) throw new Error("Les créneaux horaires ne doivent pas se chevaucher.");
+  return {desiredDate: formatDesiredDateRange(from, to)!, duration, slot: formatTimeSlots(slots)!};
 }

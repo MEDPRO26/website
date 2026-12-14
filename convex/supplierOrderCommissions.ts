@@ -11,7 +11,7 @@ import { commissionFrequency, monthlyPaymentState, monthlyPeriod, recurringSched
 const LIMIT = 2000;
 const rowValidator = v.object({
   quoteId: v.id("orderSupplierQuotes"), orderId: v.id("orders"), orderRef: v.string(), orderType: v.string(),
-  frequency: v.union(v.literal("monthly"), v.literal("once")), periodDate: v.union(v.string(), v.null()),
+  frequency: v.union(v.literal("monthly"), v.literal("daily"), v.literal("hourly"), v.literal("flat"), v.literal("once")), periodDate: v.union(v.string(), v.null()),
   commissionAmount: v.number(), finalPrice: v.number(), commissionPaid: v.boolean(), commissionPaidAt: v.union(v.number(), v.null()),
   commissionPaymentLabel: v.string(), hasReceipt: v.boolean(), deliveredAt: v.number(),
   state: v.union(v.literal("paid"), v.literal("due"), v.literal("upcoming")),
@@ -32,11 +32,11 @@ export const list = query({
       if (quote.status !== "submitted") continue;
       const order = await ctx.db.get(quote.orderId);
       if (!order) continue;
-      const frequency = commissionFrequency(order.type);
+      const frequency = commissionFrequency(order.type,quote);
       if (order.status !== "terminee" && !(order.status === "annulee" && frequency === "monthly")) continue;
       const pricing = getQuotePricing(quote);
       if (pricing.commissionAmount <= 0) continue;
-      if (frequency === "once") {
+      if (frequency !== "monthly") {
         rows.push({quoteId: quote._id, orderId: order._id, orderRef: order.ref, orderType: order.type, frequency,
           periodDate: null, commissionAmount: pricing.commissionAmount, finalPrice: pricing.finalPrice,
           commissionPaid: Boolean(quote.commissionPaidAt), commissionPaidAt: quote.commissionPaidAt ?? null,
@@ -77,14 +77,14 @@ export const settle = mutation({
       const quote = await ctx.db.get(item.quoteId);
       if (!quote || quote.supplierId !== supplier._id) throw new Error("Commission introuvable.");
       const order = await ctx.db.get(quote.orderId);
-      const monthly = order && commissionFrequency(order.type) === "monthly";
+      const monthly = order && commissionFrequency(order.type,quote) === "monthly";
       if (!order || quote.status !== "submitted" || order.status !== "terminee" && !(order.status === "annulee" && monthly)) throw new Error("La commande doit être confirmée avant le règlement.");
       const amount = getQuotePricing(quote).commissionAmount;
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("Aucune commission enregistrée.");
       const schedule = recurringSchedule(order, quote);
       if (monthly) {
         if (!item.periodDate || !validBillingDate(item.periodDate) || monthlyPeriod(schedule.startDate, schedule.endDate, item.periodDate.slice(0, 7)) !== item.periodDate) throw new Error("Choisissez une échéance mensuelle valide.");
-      } else if (item.periodDate !== null) throw new Error("Une vente ne se règle qu’une seule fois.");
+      } else if (item.periodDate !== null) throw new Error("Cette commission se règle une seule fois pour la période confirmée.");
       return {item, quote, order, monthly, amount, schedule};
     }));
     const requiresReceipt = commissionPaymentRequiresReceipt(args.paymentMethod);

@@ -14,6 +14,10 @@ import { normalizePhone } from "./lib/refs";
 import { send360Message } from "./lib/messenger360";
 import { closeConversationForOrder } from "./lib/whatsappConversationRouting";
 import { resolveOrderClientFirstName, resolveOrderClientName } from "./lib/orderClient";
+import { isLocationOrderType, isServiceOrderType, estimatePrestationTotalHours, parseDurationDays, resolveOrderDuration } from "../lib/crm/order-scheduling";
+import { defaultRentalCommissionFrequency, declaredCommissionTotal, rentalBillingQuantityForOrder, rentalBillingPeriod, rentalRateTotal } from "../lib/crm/rental-commission";
+import { ensureDraftClientOffer } from "./lib/clientOffer";
+import { billingDate } from "../lib/crm/recurring-commissions";
 
 async function deliverOfferViaWhatsApp(
   ctx: MutationCtx,
@@ -99,7 +103,7 @@ async function recordSendClientOffer(
       quoteId: quote._id,
       supplierTotal: pricing.supplierTotal,
       commissionPct: pricing.commissionPct,
-      commissionAmount: pricing.commissionAmount,
+      commissionAmount: pricing.commissionForPeriod,
       finalPrice: pricing.finalPrice,
       message,
       status: "sent",
@@ -252,6 +256,12 @@ export const getForOrder = query({
 
     return {
       activeQuote,
+      isRental: isLocationOrderType(order.type),
+      isService: isServiceOrderType(order.type),
+      serviceEstimatedHours: estimatePrestationTotalHours(order.duration, order.desiredDate, order.slot),
+      rentalCommissionFrequency: defaultRentalCommissionFrequency(resolveOrderDuration(order.duration, order.desiredDate), activeQuote, order.rentalCommissionFrequency),
+      rentalCommissionDays: parseDurationDays(order.duration, order.desiredDate),
+      rentalMonthlyQuantity: rentalBillingQuantityForOrder("monthly", order.duration, order.desiredDate, billingDate(order.rentalStartAt ?? order.createdAt)),
       activeOffer,
       supplier,
       declinedQuote,
@@ -322,7 +332,7 @@ export const prepareClientOffer = mutation({
         quoteId: quote._id,
         supplierTotal: pricing.supplierTotal,
         commissionPct: pricing.commissionPct,
-        commissionAmount: pricing.commissionAmount,
+        commissionAmount: pricing.commissionForPeriod,
         finalPrice: pricing.finalPrice,
         message,
         updatedAt: now,
@@ -335,7 +345,7 @@ export const prepareClientOffer = mutation({
       quoteId: quote._id,
       supplierTotal: pricing.supplierTotal,
       commissionPct: pricing.commissionPct,
-      commissionAmount: pricing.commissionAmount,
+      commissionAmount: pricing.commissionForPeriod,
       finalPrice: pricing.finalPrice,
       message,
       status: "draft",
@@ -496,5 +506,62 @@ export const acceptClientOffer = mutation({
     await closeConversationForOrder(ctx, args.orderId);
 
     return offer._id;
+  },
+});
+
+/** Confirm daily/monthly billing and the corresponding price before changing an unpaid quote. */
+export const setRentalCommissionFrequency = mutation({
+  args: {orderId: v.id("orders"), frequency: v.union(v.literal("daily"), v.literal("monthly"), v.literal("hourly"), v.literal("flat")), rentalUnitPrice: v.optional(v.number()), unitPrice: v.optional(v.number())},
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const staff = await requireAdminPermission(ctx, "quotes.modify_commission");
+    const order = await ctx.db.get(args.orderId);
+    const isRental = order && isLocationOrderType(order.type);
+    const isService = order && isServiceOrderType(order.type);
+    if (!order || !isRental && !isService) throw new Error("Commande de location ou prestation introuvable.");
+    if (order.status === "annulee") throw new Error("Cette commande est annulée.");
+    if (args.frequency === "flat" && !isService) throw new Error("Le forfait unique est réservé aux prestations.");
+    if (args.frequency === "hourly" && !isService) throw new Error("Le tarif horaire est réservé aux prestations.");
+    const days = parseDurationDays(order.duration, order.desiredDate);
+    if (args.frequency === "daily" && (!days || !Number.isSafeInteger(days))) throw new Error("Indiquez une durée valide avant de choisir l’honoraire journalier.");
+    const quote = order.supplierId ? await ctx.db.query("orderSupplierQuotes")
+      .withIndex("by_orderId_supplierId", q => q.eq("orderId", order._id).eq("supplierId", order.supplierId!)).unique() : null;
+    const now = Date.now();
+    if (quote) {
+      const frequency = quote.commissionFrequency ?? "monthly";
+      const dailyDays = args.frequency === "daily" ? days! : undefined;
+      const unitPrice = isService ? args.unitPrice ?? quote.unitPrice : args.rentalUnitPrice ?? quote.rentalUnitPrice;
+      const billingStart = billingDate(order.rentalStartAt ?? order.createdAt ?? now);
+      const hourlyHours = args.frequency === "hourly" ? quote.pricingMode === "hour" ? quote.quantity : (estimatePrestationTotalHours(order.duration, order.desiredDate, order.slot) ?? undefined) : undefined;
+      if (args.frequency === "hourly" && (!hourlyHours || !Number.isFinite(hourlyHours) || hourlyHours <= 0)) throw new Error("Indiquez un nombre d’heures confirmé valide avant de choisir la facturation horaire.");
+      const periods = args.frequency === "flat" ? 1 : args.frequency === "hourly" ? hourlyHours! : rentalBillingQuantityForOrder(args.frequency, order.duration, order.desiredDate, billingStart);
+      const mode: Doc<"orderSupplierQuotes">["pricingMode"] = isService ? args.frequency === "flat" ? "flat" : args.frequency === "hourly" ? "hour" : quote.pricingMode === "hour" ? quote.pricingMode : args.frequency === "daily" ? "day" : "month" : undefined;
+      const quantity = args.frequency === "flat" ? 1 : args.frequency === "hourly" ? hourlyHours! : mode === "hour" ? quote.quantity ?? 0 : mode === "flat" ? 1 : periods;
+      const monthlyPeriods = args.frequency === "monthly" ? rentalBillingQuantityForOrder("monthly", order.duration, order.desiredDate, billingStart) : undefined;
+      const billingPeriod = args.frequency === "monthly" ? rentalBillingPeriod(order.duration, order.desiredDate, billingStart) : null;
+      const price = unitPrice !== undefined ? rentalRateTotal(unitPrice, quantity) : quote.basePrice;
+      if (frequency !== args.frequency || quote.commissionDailyDays !== dailyDays || quote.commissionHourlyHours !== hourlyHours || (isService ? quote.unitPrice : quote.rentalUnitPrice) !== unitPrice || quote.basePrice !== price ||
+          unitPrice !== undefined && (isService ? quote.quantity : quote.rentalBillingQuantity) !== quantity) {
+        const payment = await ctx.db.query("orderCommissionPayments").withIndex("by_quoteId_periodDate", q => q.eq("quoteId", quote._id)).first();
+        if (quote.commissionPaidAt || payment) throw new Error("Un règlement existe déjà. L’honoraire ne peut plus être changé depuis ce formulaire.");
+        if ((args.frequency === "daily" || args.frequency === "hourly") && quote.commissionAmount === undefined) throw new Error("Le partenaire doit déclarer son honoraire avant de choisir le tarif journalier.");
+        if (unitPrice === undefined || !Number.isFinite(unitPrice) || unitPrice <= 0) throw new Error("Indiquez le tarif fournisseur ou prestataire avant de confirmer la facturation.");
+        const fields = {
+          basePrice: price, commissionFrequency: args.frequency, commissionDailyDays: dailyDays, commissionHourlyHours: hourlyHours, commissionMonthlyPeriods: monthlyPeriods,
+          ...(isService ? {unitPrice, quantity, pricingMode: mode} : {rentalUnitPrice: unitPrice, rentalBillingQuantity: quantity}),
+          commissionRecurringStartDate: billingPeriod?.startDate, commissionRecurringEndDate: billingPeriod?.endDate,
+          updatedAt: now,
+        };
+        const changed = {...quote, ...fields};
+        const amount = declaredCommissionTotal(changed);
+        if (!Number.isFinite(amount) || amount < 0) throw new Error("Honoraire invalide.");
+        await ctx.db.patch(quote._id, fields);
+        await ensureDraftClientOffer(ctx, {orderId: order._id, quoteId: quote._id, quote: changed, order, actorStaffId: staff._id});
+      }
+    }
+    await ctx.db.patch(order._id, {rentalCommissionFrequency: args.frequency, updatedAt: now});
+    await logAudit(ctx, {actorStaffId: staff._id, actorName: staff.name, action: "update", entityType: "order_billing_frequency", entityId: order._id, entityLabel: order.ref,
+      fromValue: quote?.commissionFrequency ?? order.rentalCommissionFrequency ?? "monthly", toValue: JSON.stringify({frequency: args.frequency, days: args.frequency === "daily" ? days : null, unitPrice: args.unitPrice ?? args.rentalUnitPrice ?? null})});
+    return null;
   },
 });

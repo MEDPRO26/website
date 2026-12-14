@@ -1,3 +1,4 @@
+import { declaredCommissionTotal, type RentalCommissionFrequency } from "./rental-commission";
 export function supplierTotal(args: {
   basePrice: number;
   deliveryFee: number;
@@ -21,6 +22,9 @@ export function clientPriceFromQuote(args: {
   installFee: number;
   otherFee: number;
   commissionAmount?: number;
+  commissionFrequency?: RentalCommissionFrequency;
+  commissionDailyDays?: number;
+  commissionHourlyHours?: number;
   commissionPct: number;
 }) {
   const total = supplierTotal(args);
@@ -36,11 +40,14 @@ export function commissionFromQuote(args: {
   installFee: number;
   otherFee: number;
   commissionAmount?: number;
+  commissionFrequency?: RentalCommissionFrequency;
+  commissionDailyDays?: number;
+  commissionHourlyHours?: number;
   commissionPct: number;
 }) {
   const total = supplierTotal(args);
   if (args.commissionAmount !== undefined) {
-    return args.commissionAmount;
+    return declaredCommissionTotal(args);
   }
   return computeCommission(total, args.commissionPct);
 }

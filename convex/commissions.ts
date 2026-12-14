@@ -5,6 +5,7 @@ import { getQuotePricing } from "./lib/quotePricing";
 import { logAudit } from "./lib/auditLog";
 import { commissionPaymentLabel } from "../lib/crm/commission-payment";
 import { isLocationOrderType } from "../lib/crm/order-scheduling";
+import { commissionFrequency } from "../lib/crm/recurring-commissions";
 
 export const list = query({
   args: {},
@@ -109,6 +110,7 @@ export const stats = query({
 
 export const markPaid = mutation({
   args: { quoteId: v.id("orderSupplierQuotes") },
+  returns: v.null(),
   handler: async (ctx, args) => {
     const staff = await requireAdminPermission(ctx, "commissions.manage");
     const quote = await ctx.db.get(args.quoteId);
@@ -117,11 +119,18 @@ export const markPaid = mutation({
     }
 
     const order = await ctx.db.get(quote.orderId);
+    if (!order || quote.status !== "submitted" || order.status !== "terminee") {
+      throw new Error("La commande doit être confirmée avant le règlement.");
+    }
+    if (commissionFrequency(order.type, quote) === "monthly") {
+      throw new Error("Déclarez le règlement de l’échéance mensuelle depuis les forfaits mensuels.");
+    }
+    const amount = getQuotePricing(quote).commissionAmount;
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Aucune commission enregistrée.");
+    if (quote.commissionPaidAt) return null;
 
-    await ctx.db.patch(args.quoteId, {
-      commissionPaidAt: Date.now(),
-      updatedAt: Date.now(),
-    });
+    const now = Date.now();
+    await ctx.db.patch(args.quoteId, {commissionPaidAt: now, updatedAt: now});
 
     await logAudit(ctx, {
       actorStaffId: staff._id,
@@ -129,8 +138,9 @@ export const markPaid = mutation({
       action: "update",
       entityType: "commission",
       entityId: args.quoteId,
-      entityLabel: order?.ref ?? "Commission",
-      toValue: "paid",
+      entityLabel: order.ref,
+      toValue: JSON.stringify({status: "paid", amount}),
     });
+    return null;
   },
 });

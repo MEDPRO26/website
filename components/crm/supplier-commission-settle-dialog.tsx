@@ -28,14 +28,21 @@ import {
   type CommissionPaymentMethod,
 } from "@/lib/crm/commission-payment";
 import { formatMad } from "@/lib/crm/pricing";
+import {COMMISSION_BILLING, type CommissionBillingFrequency} from "@/lib/crm/commission-billing";
 
 export type SettleTargetItem = {
   quoteId: Id<"orderSupplierQuotes">;
   orderRef: string;
   commissionAmount: number;
+  periodDate?: string | null;
+  frequency?: CommissionBillingFrequency;
 };
 
-export function SupplierCommissionSettleDialog({
+export function SupplierCommissionSettleDialog(props: Parameters<typeof SupplierCommissionSettleDialogContent>[0]) {
+  return props.open ? <SupplierCommissionSettleDialogContent {...props} /> : null;
+}
+
+function SupplierCommissionSettleDialogContent({
   open,
   onOpenChange,
   targets,
@@ -60,7 +67,7 @@ export function SupplierCommissionSettleDialog({
   const generateUploadUrl = useMutation(
     api.supplierPortal.generateCommissionReceiptUploadUrl
   );
-  const markSettled = useMutation(api.supplierPortal.markCommissionSettled);
+  const markSettled = useMutation(api.supplierOrderCommissions.settle);
 
   const totalAmount = useMemo(
     () => targets.reduce((sum, item) => sum + item.commissionAmount, 0),
@@ -76,24 +83,9 @@ export function SupplierCommissionSettleDialog({
   }, []);
 
   useEffect(() => {
-    if (!open) {
-      stopCamera();
-      setPaymentMethod("");
-      setReceiptFile(null);
-      setReceiptPreview(null);
-      setSubmitting(false);
-    }
-  }, [open, stopCamera]);
-
-  useEffect(() => {
-    if (!receiptFile) {
-      setReceiptPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(receiptFile);
-    setReceiptPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [receiptFile]);
+    if (!receiptPreview) return;
+    return () => URL.revokeObjectURL(receiptPreview);
+  }, [receiptPreview]);
 
   useEffect(() => {
     if (!cameraOpen || !videoRef.current || !streamRef.current) return;
@@ -106,7 +98,7 @@ export function SupplierCommissionSettleDialog({
     });
   }, [cameraOpen, stopCamera]);
 
-  useEffect(() => () => stopCamera(), [stopCamera]);
+  useEffect(() => () => { streamRef.current?.getTracks().forEach(track => track.stop()); }, []);
 
   const requiresReceipt = commissionPaymentRequiresReceipt(paymentMethod);
 
@@ -117,6 +109,7 @@ export function SupplierCommissionSettleDialog({
       return;
     }
     setReceiptFile(file);
+    setReceiptPreview(URL.createObjectURL(file));
   };
 
   const openCamera = async () => {
@@ -207,16 +200,16 @@ export function SupplierCommissionSettleDialog({
         receiptStorageId = payload.storageId;
       }
 
-      await markSettled({
-        quoteIds: targets.map((item) => item.quoteId),
+      const result = await markSettled({
+        items: targets.map((item) => ({quoteId: item.quoteId, periodDate: item.periodDate ?? null})),
         paymentMethod,
         receiptStorageId,
       });
 
       toast.success(
-        isBulk
-          ? `${targets.length} honoraires marqués comme réglés.`
-          : "Commission marquée comme réglée."
+        result.settled === 0 ? "Ces commissions sont déjà déclarées payées." : isBulk
+          ? `${result.settled} honoraires déclarés payés.`
+          : "Commission déclarée payée. Le CRM est mis à jour."
       );
       onSettled();
       onOpenChange(false);
@@ -241,11 +234,14 @@ export function SupplierCommissionSettleDialog({
               ? "Indiquez comment vous avez réglé l'honoraire de S2MBO."
               : isBulk
                 ? `${targets.length} commandes · total ${formatMad(totalAmount)}`
-                : `Commande ${targets[0]!.orderRef} · honoraire ${formatMad(targets[0]!.commissionAmount)}`}
+                : `Commande ${targets[0]!.orderRef}${targets[0]!.periodDate ? ` · échéance ${targets[0]!.periodDate!.split("-").reverse().join("/")}` : ""} · honoraire ${formatMad(targets[0]!.commissionAmount)}`}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
+          {!isBulk && targets[0]?.frequency ? <p className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+            <strong className="text-foreground">{COMMISSION_BILLING[targets[0].frequency].label} :</strong> {COMMISSION_BILLING[targets[0].frequency].description}
+          </p> : null}
           {isBulk ? (
             <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -258,7 +254,7 @@ export function SupplierCommissionSettleDialog({
                     className="flex items-center justify-between gap-3"
                   >
                     <span className="font-mono text-xs font-semibold text-brand">
-                      {item.orderRef}
+                      {item.orderRef}{item.frequency ? ` · ${COMMISSION_BILLING[item.frequency].label}` : ""}{item.periodDate ? ` · ${item.periodDate.split("-").reverse().join("/")}` : ""}
                     </span>
                     <span className="font-medium">{formatMad(item.commissionAmount)}</span>
                   </li>
@@ -284,6 +280,7 @@ export function SupplierCommissionSettleDialog({
                 setPaymentMethod(value as CommissionPaymentMethod);
                 if (!commissionPaymentRequiresReceipt(value as CommissionPaymentMethod)) {
                   setReceiptFile(null);
+                  setReceiptPreview(null);
                   stopCamera();
                 }
               }}

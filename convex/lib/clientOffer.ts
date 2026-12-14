@@ -31,19 +31,21 @@ export async function ensureDraftClientOffer(
   const now = Date.now();
   const existingOffers = await ctx.db
     .query("clientOffers")
-    .withIndex("by_orderId", (q) => q.eq("orderId", args.orderId))
-    .collect();
+    .withIndex("by_orderId_updatedAt", (q) => q.eq("orderId", args.orderId))
+    .order("desc")
+    .take(101);
+  if (existingOffers.length > 100) throw new Error("Trop d’offres pour cette commande. Contactez l’administrateur.");
 
   const draft = existingOffers.find((offer) => offer.status === "draft");
   const sent = existingOffers.find((offer) => offer.status === "sent");
 
-  if (sent || draft) {
+  if (draft || sent && sent.quoteId === args.quoteId && sent.finalPrice === pricing.finalPrice && sent.commissionAmount === pricing.commissionForPeriod && sent.message === message) {
     if (draft) {
       await ctx.db.patch(draft._id, {
         quoteId: args.quoteId,
         supplierTotal: pricing.supplierTotal,
         commissionPct: pricing.commissionPct,
-        commissionAmount: pricing.commissionAmount,
+        commissionAmount: pricing.commissionForPeriod,
         finalPrice: pricing.finalPrice,
         message,
         updatedAt: now,
@@ -57,7 +59,7 @@ export async function ensureDraftClientOffer(
     quoteId: args.quoteId,
     supplierTotal: pricing.supplierTotal,
     commissionPct: pricing.commissionPct,
-    commissionAmount: pricing.commissionAmount,
+    commissionAmount: pricing.commissionForPeriod,
     finalPrice: pricing.finalPrice,
     message,
     status: "draft",

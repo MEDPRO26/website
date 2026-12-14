@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { useSupplierCommissionReport } from "@/hooks/use-supplier-commission-report";
 import { useSupplierSession } from "@/hooks/use-supplier-session";
 import { resolveOrderItemPreview } from "@/lib/crm/resolve-order-item-link";
 import { supplierShouldDeliverOrder } from "@/lib/crm/order-scheduling";
@@ -679,52 +680,12 @@ export function SupplierDashboardPage() {
 }
 
 function SupplierMonthlyFeeBanner() {
-  const monthly = useQuery(api.supplierPortal.monthlyFeeStatus, {});
-
-  if (monthly === undefined || monthly === null) {
-    return null;
-  }
-
-  const paidLabel =
-    monthly.isPaid && monthly.paidUntil
-      ? `Payé jusqu'au ${new Date(monthly.paidUntil).toLocaleDateString("fr-FR")}`
-      : monthly.isConfigured
-        ? "Abonnement à régler"
-        : "Abonnement non encore configuré";
-
-  return (
-    <Card
-      className={cn(
-        "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between",
-        monthly.isConfigured && !monthly.isPaid
-          ? "border-amber-200 bg-amber-50/80"
-          : "border-border/70 bg-muted/20"
-      )}
-    >
-      <div className="flex items-start gap-3">
-        <div
-          className={cn(
-            "grid size-10 place-items-center rounded-xl",
-            monthly.isPaid
-              ? "bg-success/10 text-success"
-              : "bg-status-error/10 text-status-error"
-          )}
-        >
-          <Wallet className="size-5" />
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-foreground">
-            Abonnement mensuel S2MBO
-            {monthly.isConfigured ? ` · ${formatMad(monthly.amount)} MAD` : ""}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Location matériel — pas d&apos;honoraire par commande. {paidLabel}.
-          </p>
-        </div>
-      </div>
-      <Button asChild size="sm" variant="outline" className="shrink-0 rounded-xl">
-        <Link href="/supplier/commissions">Voir Honoraires</Link>
-      </Button>
-    </Card>
-  );
+  const {canQuerySupplier} = useSupplierSession();
+  const {rows} = useSupplierCommissionReport(canQuerySupplier);
+  if (!rows) return null;
+  const due = rows.filter(row => row.state === "due").reduce((sum, row) => sum + row.commissionAmount, 0);
+  return <Card className={cn("flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between", due > 0 ? "border-amber-200 bg-amber-50/80" : "border-border/70 bg-muted/20")}>
+    <div className="flex items-start gap-3"><div className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted"><Wallet className="size-5" /></div><div><p className="text-sm font-semibold">Honoraires S2MBO · {formatMad(due)} MAD à régler</p><p className="mt-0.5 text-xs text-muted-foreground">Ventes, locations et prestations journalières, horaires ou forfaitaires pour la période confirmée et commissions mensuelles par commande. Déclarez chaque règlement dans « Honoraires ».</p></div></div>
+    <Button asChild size="sm" variant="outline"><Link href="/supplier/commissions">Voir Honoraires</Link></Button>
+  </Card>;
 }

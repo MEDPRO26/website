@@ -1,3 +1,5 @@
+import { declaredCommissionTotal, type RentalCommissionFrequency } from "../../lib/crm/rental-commission";
+import { isServiceOrderType } from "../../lib/crm/order-scheduling";
 export function supplierTotal(args: {
   basePrice: number;
   deliveryFee: number;
@@ -22,6 +24,9 @@ export function clientPriceFromQuote(args: {
   installFee: number;
   otherFee: number;
   commissionAmount?: number;
+  commissionFrequency?: RentalCommissionFrequency;
+  commissionDailyDays?: number;
+  commissionHourlyHours?: number;
   commissionPct: number;
 }) {
   const total = supplierTotal(args);
@@ -37,11 +42,14 @@ export function commissionFromQuote(args: {
   installFee: number;
   otherFee: number;
   commissionAmount?: number;
+  commissionFrequency?: RentalCommissionFrequency;
+  commissionDailyDays?: number;
+  commissionHourlyHours?: number;
   commissionPct: number;
 }) {
   const total = supplierTotal(args);
   if (args.commissionAmount !== undefined) {
-    return args.commissionAmount;
+    return declaredCommissionTotal(args);
   }
   return computeCommission(total, args.commissionPct);
 }
@@ -58,15 +66,14 @@ export function formatRequestTypeLabel(requestType: string) {
   if (normalized.includes("location")) {
     return "location de matériel médical";
   }
-  if (normalized.includes("service")) {
+  if (isServiceOrderType(requestType)) {
     return "service à domicile";
   }
   return requestType.trim() || "demande";
 }
 
 function productOrServiceLabel(requestType: string) {
-  const normalized = requestType.trim().toLowerCase();
-  return normalized.includes("service") ? "Service" : "Produit";
+  return isServiceOrderType(requestType) ? "Service" : "Produit";
 }
 
 export function buildDefaultOfferMessage(args: {
@@ -97,7 +104,7 @@ export function buildDefaultOfferMessage(args: {
   }
 
   lines.push(
-    `- Prix : ${formatMad(args.finalPrice)} (livraison & installation incluses)`,
+    `- Prix : ${formatMad(args.finalPrice)} (${isServiceOrderType(args.requestType) ? "prestation pour la période indiquée" : "livraison & installation incluses"})`,
     `- Disponibilité : ${availability}`,
     "",
     "Merci de confirmer pour planification.",

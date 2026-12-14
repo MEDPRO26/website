@@ -47,6 +47,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { billingDate } from "@/lib/crm/recurring-commissions";
 
 type SupplierOrderDetailPageProps = { orderId: string };
 
@@ -126,8 +127,7 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
   const preview = resolveOrderItemPreview(order.type, order.item, customer?.city);
   const showScheduling = orderShowsSchedulingFields(order.type);
   const schedulingComplete = serviceOrderSchedulingComplete(order);
-  const needsSchedulingInput =
-    isService && showScheduling && !schedulingComplete && canSubmitPrice;
+  const canEditScheduling = isService && showScheduling && ["envoyee_fournisseur", "vue_fournisseur", "en_contact_client", "prix_recu", "offre_envoyee", "acceptee", "planifiee", "en_cours"].includes(order.status) && !quote?.commissionPaidAt;
   const needsDelivery =
     clientContactVisible && supplierShouldDeliverOrder(order.status);
   const isDelivered = order.status === "terminee";
@@ -276,8 +276,9 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
                 ) : null}
               </div>
 
-              {needsSchedulingInput ? (
+              {canEditScheduling ? (
                 <SupplierOrderSchedulingEditor
+                  key={JSON.stringify([order._id, order.desiredDate, order.slot])}
                   orderId={order._id}
                   desiredDate={order.desiredDate}
                   slot={order.slot}
@@ -444,6 +445,9 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
                   <SupplierQuoteForm
                     orderId={order._id}
                     orderType={order.type}
+                    orderDesiredDate={order.desiredDate}
+                    orderBillingStartDate={billingDate(order.rentalStartAt ?? order.createdAt)}
+                    rentalCommissionFrequency={order.rentalCommissionFrequency}
                     orderDuration={resolveOrderDuration(
                       order.duration,
                       order.desiredDate
@@ -456,10 +460,16 @@ export function SupplierOrderDetailPage({ orderId }: SupplierOrderDetailPageProp
                       quote
                         ? {
                             basePrice: quote.basePrice,
+                            rentalUnitPrice: quote.rentalUnitPrice,
+                            rentalBillingQuantity: quote.rentalBillingQuantity,
                             deliveryFee: quote.deliveryFee,
                             installFee: quote.installFee,
                             otherFee: quote.otherFee,
                             commissionAmount: quote.commissionAmount,
+                            commissionFrequency: quote.commissionFrequency,
+                            commissionDailyDays: quote.commissionDailyDays,
+                            commissionHourlyHours: quote.commissionHourlyHours,
+                            commissionMonthlyPeriods: quote.commissionMonthlyPeriods,
                             pricingMode: quote.pricingMode,
                             unitPrice: quote.unitPrice,
                             quantity: quote.quantity,

@@ -9,7 +9,6 @@ import {
   Send,
   CheckCircle2,
   PackageCheck,
-  Wallet,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -17,6 +16,9 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { api } from "@/convex/_generated/api";
+import { CommissionOverviewCards } from "@/components/crm/commission-overview-cards";
+import { QuerySnapshotStatus } from "@/components/crm/query-snapshot-status";
+import { useCommissionOverview } from "@/hooks/use-commission-overview";
 import { mapConvexOrderToUi } from "@/lib/crm/map-convex-order";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -42,10 +44,7 @@ export function AdminDashboardPage() {
     api.orders.dashboardAnalytics,
     canQueryAdmin ? {} : "skip"
   );
-  const commissionStats = useQuery(
-    api.commissions.stats,
-    canQuery("commissions.view") ? {} : "skip"
-  );
+  const commissionSnapshot = useCommissionOverview(canQuery("commissions.view"));
   const recentOrders = useQuery(api.orders.list, canQueryAdmin ? {} : "skip");
 
   const orders7d = analytics?.orders7d ?? [];
@@ -102,6 +101,17 @@ export function AdminDashboardPage() {
           hint="Livraison confirmée"
         />
       </div>
+
+      {can("commissions.view") ? (
+        <section aria-labelledby="dashboard-commissions-title" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="dashboard-commissions-title" className="font-semibold">Commissions S2MBO</h2>
+            <Button asChild variant="link" size="sm"><Link href="/admin/commissions">Voir les forfaits et l’historique</Link></Button>
+          </div>
+          <QuerySnapshotStatus {...commissionSnapshot} />
+          <CommissionOverviewCards data={commissionSnapshot.data} />
+        </section>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-5 lg:col-span-2">
@@ -273,28 +283,6 @@ export function AdminDashboardPage() {
               </ul>
             )}
           </Card>
-
-          {can("commissions.view") ? (
-            <Card className="p-5">
-              <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-                <Wallet className="size-4 text-brand" /> Commissions
-              </h3>
-              <p className="text-2xl font-semibold">
-                {(commissionStats?.totalCommission ?? 0).toLocaleString("fr-FR")}{" "}
-                <span className="text-sm font-normal text-muted-foreground">MAD</span>
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {commissionStats?.quoteCount ?? 0} devis confirmé
-                {(commissionStats?.quoteCount ?? 0) > 1 ? "s" : ""}
-                {(commissionStats?.unpaidCommission ?? 0) > 0
-                  ? ` · ${commissionStats!.unpaidCommission.toLocaleString("fr-FR")} MAD non réglé`
-                  : ""}
-              </p>
-              <Button asChild variant="outline" size="sm" className="mt-3 w-full">
-                <Link href="/admin/commissions">Voir le détail</Link>
-              </Button>
-            </Card>
-          ) : null}
         </div>
       </div>
     </div>

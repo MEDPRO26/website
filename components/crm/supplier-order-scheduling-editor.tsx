@@ -1,235 +1,78 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useMutation } from "convex/react";
-import { Calendar, Clock, Loader2 } from "lucide-react";
-import { toast } from "sonner";
-import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { FrenchDatePicker } from "@/components/ui/french-date-picker";
-import { FrenchTimePicker } from "@/components/ui/french-time-picker";
-import {
-  ALL_DAY_SLOT_LABEL,
-  formatDesiredDateRange,
-  formatDurationFromDateRange,
-  formatTimeSlotInput,
-  parseDesiredDateRangeToIso,
-  parseSlotToTimeSlotInput,
-  validateDesiredDateRange,
-  validateTimeSlotRange,
-} from "@/lib/crm/order-scheduling";
+import {useState} from "react";
+import {useMutation} from "convex/react";
+import {Calendar, Clock, Loader2, Pencil, Plus, Trash2} from "lucide-react";
+import {toast} from "sonner";
+import {api} from "@/convex/_generated/api";
+import type {Id} from "@/convex/_generated/dataModel";
+import {Button} from "@/components/ui/button";
+import {Label} from "@/components/ui/label";
+import {FrenchDatePicker} from "@/components/ui/french-date-picker";
+import {FrenchTimePicker} from "@/components/ui/french-time-picker";
+import {ALL_DAY_SLOT_LABEL, formatDesiredDateRange, formatTimeSlots, normalizeServiceSchedule,
+  parseDesiredDateRangeToIso, parseSlotToTimeSlotInput, type TimeSlotInput} from "@/lib/crm/order-scheduling";
 
-type SupplierOrderSchedulingEditorProps = {
-  orderId: Id<"orders">;
-  desiredDate?: string | null;
-  slot?: string | null;
-  readOnly?: boolean;
-  onSaved?: () => void;
-};
+type Props = {orderId: Id<"orders">; desiredDate?: string | null; slot?: string | null; readOnly?: boolean; onSaved?: () => void};
 
-export function SupplierOrderSchedulingEditor({
-  orderId,
-  desiredDate,
-  slot,
-  readOnly = false,
-  onSaved,
-}: SupplierOrderSchedulingEditorProps) {
-  const updateScheduling = useMutation(api.supplierPortal.updateOrderScheduling);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [timeFrom, setTimeFrom] = useState("");
-  const [timeTo, setTimeTo] = useState("");
-  const [allDay, setAllDay] = useState(false);
+export function SupplierOrderSchedulingEditor({orderId, desiredDate, slot, readOnly=false, onSaved}: Props) {
+  const update = useMutation(api.supplierPortal.updateOrderScheduling);
+  const complete = Boolean(desiredDate?.trim() && slot?.trim());
+  const [editing, setEditing] = useState(!complete);
+  const initialDates = parseDesiredDateRangeToIso(desiredDate);
+  const [dateFrom, setDateFrom] = useState(initialDates.from);
+  const [dateTo, setDateTo] = useState(initialDates.to);
+  const initialSlots = () => (slot?.trim() ? slot.split(/\s*;\s*/) : [""]).map(parseSlotToTimeSlotInput);
+  const [slots, setSlots] = useState<TimeSlotInput[]>(initialSlots);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const { from, to } = parseDesiredDateRangeToIso(desiredDate);
-    const times = parseSlotToTimeSlotInput(slot);
-    setDateFrom(from);
-    setDateTo(to);
-    setAllDay(times.allDay === true);
-    setTimeFrom(times.from);
-    setTimeTo(times.to);
-  }, [desiredDate, slot]);
-
-  const handleSave = async () => {
-    const dateError = validateDesiredDateRange(dateFrom, dateTo);
-    if (dateError) {
-      toast.error(dateError);
-      return;
-    }
-
-    const timeError = validateTimeSlotRange(timeFrom, timeTo, allDay);
-    if (timeError) {
-      toast.error(timeError);
-      return;
-    }
-
-    if (!dateFrom.trim() || !dateTo.trim()) {
-      toast.error("Indiquez la période confirmée avec le client (du et au).");
-      return;
-    }
-
-    if (!allDay && (!timeFrom.trim() || !timeTo.trim())) {
-      toast.error("Indiquez le créneau horaire confirmé avec le client.");
-      return;
-    }
-
-    const formattedDate = formatDesiredDateRange(dateFrom, dateTo);
-    const formattedSlot = formatTimeSlotInput({
-      from: timeFrom,
-      to: timeTo,
-      allDay,
-    });
-    const duration = formatDurationFromDateRange(dateFrom, dateTo);
-
-    if (!formattedDate || !formattedSlot || !duration) {
-      toast.error("Période ou créneau invalide.");
-      return;
-    }
-
+  function patchSlot(index: number, fields: Partial<TimeSlotInput>) {
+    setSlots(current => current.map((value,i) => i === index ? {...value,...fields} : value));
+  }
+  function cancel() {
+    setDateFrom(initialDates.from);setDateTo(initialDates.to);setSlots(initialSlots());setEditing(false);
+  }
+  async function save() {
+    let schedule;
+    try {
+      if (!dateFrom || !dateTo) throw new Error("Indiquez la période confirmée avec le client (du et au).");
+      // Validate each row before formatting so an empty row can never silently disappear.
+      if (slots.some(value => !value.allDay && (!value.from || !value.to))) throw new Error("Complétez chaque créneau horaire.");
+      schedule = normalizeServiceSchedule(formatDesiredDateRange(dateFrom,dateTo) ?? "",formatTimeSlots(slots) ?? "");
+    } catch(error) {toast.error(error instanceof Error ? error.message : "Planning invalide.");return;}
     setSaving(true);
     try {
-      await updateScheduling({
-        orderId,
-        desiredDate: formattedDate,
-        duration,
-        slot: formattedSlot,
-      });
-      toast.success("Période et créneau enregistrés.");
-      onSaved?.();
-    } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : "Impossible d'enregistrer la période."
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (readOnly) {
-    return null;
+      await update({orderId,...schedule});
+      toast.success("Date et créneaux mis à jour.");setEditing(false);onSaved?.();
+    } catch(error) {toast.error(error instanceof Error ? error.message : "Impossible de modifier le planning.");}
+    finally {setSaving(false);}
   }
-
-  return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4">
-      <div className="flex items-start gap-3">
-        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-400/25 text-amber-800">
-          <Calendar className="size-5" />
-        </div>
-        <div className="min-w-0 flex-1 space-y-4">
-          <div>
-            <p className="text-sm font-semibold text-amber-950">
-              Période à confirmer avec le client
-            </p>
-            <p className="mt-1 text-sm text-amber-900/80">
-              La date et le créneau n&apos;ont pas été transmis par S2MBO.
-              Convenez-les avec le client puis complétez-les ici avant de
-              confirmer la prestation.
-            </p>
-          </div>
-
-          <div>
-            <Label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              <Calendar className="size-3.5" />
-              Période confirmée *
-            </Label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FrenchDatePicker
-                value={dateFrom}
-                onChange={setDateFrom}
-                placeholder="Date de début"
-              />
-              <FrenchDatePicker
-                value={dateTo}
-                min={dateFrom || undefined}
-                onChange={setDateTo}
-                placeholder="Date de fin"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <Label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              <Clock className="size-3.5" />
-              Créneau horaire *
-            </Label>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={allDay ? "default" : "outline"}
-                className="rounded-lg"
-                onClick={() => {
-                  setAllDay(true);
-                  setTimeFrom("");
-                  setTimeTo("");
-                }}
-              >
-                {ALL_DAY_SLOT_LABEL}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={!allDay ? "default" : "outline"}
-                className="rounded-lg"
-                onClick={() => setAllDay(false)}
-              >
-                Horaire précis
-              </Button>
-            </div>
-            {allDay ? (
-              <p className="text-sm text-muted-foreground">
-                Disponibilité toute la journée ({ALL_DAY_SLOT_LABEL}).
-              </p>
-            ) : (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="flex flex-1 items-center gap-3">
-                  <span className="w-8 shrink-0 text-sm text-muted-foreground">
-                    De
-                  </span>
-                  <FrenchTimePicker
-                    value={timeFrom}
-                    onChange={setTimeFrom}
-                    className="flex-1"
-                  />
-                </div>
-                <div className="flex flex-1 items-center gap-3">
-                  <span className="w-8 shrink-0 text-sm text-muted-foreground">
-                    à
-                  </span>
-                  <FrenchTimePicker
-                    value={timeTo}
-                    min={timeFrom || undefined}
-                    onChange={setTimeTo}
-                    className="flex-1"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          <Button
-            type="button"
-            className="rounded-lg"
-            disabled={saving}
-            onClick={() => void handleSave()}
-          >
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Enregistrement…
-              </>
-            ) : (
-              "Enregistrer la période"
-            )}
-          </Button>
-        </div>
-      </div>
+  if (readOnly) return null;
+  if (!editing) return <Button type="button" variant="outline" onClick={() => setEditing(true)}><Pencil className="size-4" />Modifier la date / le créneau</Button>;
+  return <div className="space-y-4 rounded-xl border border-brand/20 bg-brand/5 p-4">
+    <div>
+      <p className="flex items-center gap-2 text-sm font-semibold"><Calendar className="size-4" />{complete ? "Modifier le planning à la demande du client" : "Période à confirmer avec le client"}</p>
+      <p className="mt-1 text-sm text-muted-foreground">Confirmez les nouvelles dates et heures avec le client. Les quantités et montants du devis non réglé sont recalculés selon les tarifs enregistrés. Une offre déjà envoyée reste dans l’historique ; la nouvelle offre reste en brouillon.</p>
     </div>
-  );
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-1.5"><Label htmlFor="service-date-from">Date de début *</Label><FrenchDatePicker id="service-date-from" value={dateFrom} onChange={setDateFrom} placeholder="Date de début" disabled={saving} /></div>
+      <div className="space-y-1.5"><Label htmlFor="service-date-to">Date de fin *</Label><FrenchDatePicker id="service-date-to" value={dateTo} onChange={setDateTo} min={dateFrom || undefined} placeholder="Date de fin" disabled={saving} /></div>
+    </div>
+    {slots.map((value,index) => <div key={index} className="space-y-3 rounded-lg border border-border/60 p-3">
+      <p className="flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />Créneau {index+1}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant={value.allDay ? "default" : "outline"} disabled={saving} onClick={() => setSlots([{from:"",to:"",allDay:true}])}>{ALL_DAY_SLOT_LABEL}</Button>
+        <Button type="button" size="sm" variant={!value.allDay ? "default" : "outline"} disabled={saving} onClick={() => patchSlot(index,{allDay:false})}>Horaire précis</Button>
+        {slots.length > 1 ? <Button type="button" size="sm" variant="ghost" disabled={saving} aria-label={`Supprimer le créneau ${index+1}`} onClick={() => setSlots(current => current.filter((_,i) => i !== index))}><Trash2 className="size-4" /></Button> : null}
+      </div>
+      {!value.allDay ? <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label htmlFor={`service-time-from-${index}`}>Heure de début *</Label><FrenchTimePicker id={`service-time-from-${index}`} value={value.from} onChange={from => patchSlot(index,{from})} disabled={saving} /></div>
+        <div className="space-y-1.5"><Label htmlFor={`service-time-to-${index}`}>Heure de fin *</Label><FrenchTimePicker id={`service-time-to-${index}`} value={value.to} onChange={to => patchSlot(index,{to})} min={value.from || undefined} disabled={saving} /></div>
+      </div> : null}
+    </div>)}
+    {!slots.some(value => value.allDay) && slots.length < 8 ? <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setSlots(current => [...current,{from:"",to:"",allDay:false}])}><Plus className="size-4" />Ajouter un créneau</Button> : null}
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" disabled={saving} onClick={() => void save()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null}{saving ? "Enregistrement…" : "Enregistrer les modifications"}</Button>
+      {complete ? <Button type="button" variant="outline" disabled={saving} onClick={cancel}>Annuler</Button> : null}
+    </div>
+  </div>;
 }

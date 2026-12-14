@@ -14,9 +14,11 @@ export function CommissionOverviewCards({ data }: { data?: CommissionOverview })
       <StatCard label="Commissions enregistrées — ventes" value={data ? formatMad(data.saleCommission) : "—"} icon={Wallet} tone="brand"
         hint={data ? `${formatMad(data.saleCommission - data.saleUnpaidCommission)} réglés · ${formatMad(data.saleUnpaidCommission)} non réglés. Ventes enregistrées depuis le ${resetLabel}, une commission par commande.` : "Ventes uniquement depuis le nouveau départ."} />
       <StatCard label="Commissions mensuelles cumulées" value={data ? formatMad(data.monthlyLifetimeCommission) : "—"} icon={CalendarClock} tone="info"
-        hint={data ? `${data.monthlyLifetimePeriodCount} échéance(s) de location ou d’aide à domicile depuis le nouveau départ (${resetLabel}) jusqu’au ${throughLabel}, réglées ou non. Cumul calculé selon les dates enregistrées.` : "Échéances mensuelles atteintes depuis le nouveau départ."} />
+        hint={data ? `${data.monthlyLifetimePeriodCount} échéance(s) cumulée(s) au ${throughLabel}, réglées ou non. Nouvelles commandes : depuis leur début confirmé. Anciennes commandes : échéances après le nouveau départ (${resetLabel}).` : "Échéances mensuelles atteintes depuis le nouveau départ."} />
       <StatCard label="Mensuelles à encaisser ce mois" value={data ? formatMad(data.monthly.unpaidAmount) : "—"} icon={ClipboardList} tone="warning"
         hint={data ? `${monthLabel} · ${formatMad(data.monthly.paidAmount)} réglés. ${formatMad(data.monthly.dueNowAmount)} échus à encaisser. ${formatMad(data.monthly.upcomingAmount)} à venir, hors montant à encaisser.` : "Mensualités non réglées pour le mois choisi dans le sélecteur."} />
+      <StatCard label="Honoraires journaliers / horaires / forfaits" value={data ? formatMad(data.dailyCommission) : "—"} icon={Wallet} tone="brand"
+        hint={data ? `${formatMad(data.dailyUnpaidCommission)} à régler. Tarif par jour ou par heure × durée confirmée, ou forfait unique pour la prestation.` : "Honoraires sur la durée confirmée ou forfait unique, sans renouvellement."} />
     </div>
   );
 }

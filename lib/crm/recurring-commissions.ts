@@ -1,6 +1,11 @@
 import { isLocationOrderType, isServiceOrderType, parseDesiredDateRangeToIso } from "./order-scheduling";
 
-export function commissionFrequency(type: string) {
+import type { RentalCommissionQuote } from "./rental-commission";
+
+export function commissionFrequency(type: string, quote?: RentalCommissionQuote) {
+  if (isServiceOrderType(type) && quote?.commissionFrequency === "flat") return "flat" as const;
+  if (isServiceOrderType(type) && quote?.commissionFrequency === "hourly") return "hourly" as const;
+  if ((isLocationOrderType(type) || isServiceOrderType(type)) && quote?.commissionFrequency === "daily") return "daily" as const;
   return isLocationOrderType(type) || isServiceOrderType(type) ? "monthly" as const : "once" as const;
 }
 

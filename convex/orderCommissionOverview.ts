@@ -12,7 +12,7 @@ const reportingScopeValidator = v.union(v.literal("all"), v.literal("current"), 
 const LIMIT = 3000;
 const historyValidator = v.object({
   quoteId:v.id("orderSupplierQuotes"), orderId:v.id("orders"), orderRef:v.string(), supplierName:v.string(),
-  orderType:v.string(), frequency:v.union(v.literal("monthly"),v.literal("once")), finalPrice:v.number(),
+  orderType:v.string(), frequency:v.union(v.literal("monthly"),v.literal("daily"), v.literal("hourly"), v.literal("flat"), v.literal("once")), finalPrice:v.number(),
   commissionAmount:v.number(), commissionPaid:v.boolean(), commissionPaymentLabel:v.string(), hasReceipt:v.boolean(), submittedAt:v.number(),
 });
 const monthlyValidator = v.object({
@@ -27,7 +27,7 @@ export const get = query({
   returns:v.object({
     scope:reportingScopeValidator, resetAt:v.number(),
     month:v.string(), totalCommission:v.number(), paidCommission:v.number(), unpaidCommission:v.number(), quoteCount:v.number(),
-    saleCommission:v.number(), saleUnpaidCommission:v.number(),
+    saleCommission:v.number(), saleUnpaidCommission:v.number(), dailyCommission:v.number(), dailyUnpaidCommission:v.number(),
     asOfDate:v.string(), monthlyLifetimeCommission:v.number(), monthlyLifetimePeriodCount:v.number(), monthlyLifetimeInferredOrderCount:v.number(),
     monthly:v.object({expectedAmount:v.number(),paidAmount:v.number(),unpaidAmount:v.number(),dueNowAmount:v.number(),upcomingAmount:v.number(),orderCount:v.number(),inferredStartCount:v.number(),openEndCount:v.number()}),
     rows:v.array(historyValidator), monthlyRows:v.array(monthlyValidator),
@@ -42,7 +42,7 @@ export const get = query({
     if(quotes.length>LIMIT || payments.length>LIMIT) throw new Error("Le rapport dépasse sa capacité. Contactez l’administrateur.");
     const orders=await Promise.all([...new Set(quotes.map(q=>q.orderId))].map(id=>ctx.db.get(id)));
     const orderById=new Map(orders.filter(o=>o!==null).map(o=>[o._id,o]));
-    const eligible=quotes.filter(q=>{const o=orderById.get(q.orderId);return o && (o.status==="terminee" || o.status==="annulee" && commissionFrequency(o.type)==="monthly") && getQuotePricing(q).commissionAmount>0;});
+    const eligible=quotes.filter(q=>{const o=orderById.get(q.orderId);return o && (o.status==="terminee" || o.status==="annulee" && commissionFrequency(o.type,q)==="monthly") && getQuotePricing(q).commissionAmount>0;});
     const suppliers=await Promise.all([...new Set(eligible.map(q=>q.supplierId))].map(id=>ctx.db.get(id)));
     const names=new Map(suppliers.filter(s=>s!==null).map(s=>[s._id,s.name]));
     const paymentByQuote=new Map(payments.filter(p=>!p.voidedAt).map(p=>[p.quoteId,p]));
@@ -52,9 +52,9 @@ export const get = query({
     const scope = args.scope ?? "all";
     const throughDate = scope === "legacy" && asOfDate > COMMISSION_REPORTING_RESET_DATE ? COMMISSION_REPORTING_RESET_DATE : asOfDate;
     let monthlyLifetimeCommission = 0, monthlyLifetimePeriodCount = 0, monthlyLifetimeInferredOrderCount = 0;
-    let totalCommission=0,paidCommission=0,saleCommission=0,saleUnpaidCommission=0;
+    let totalCommission=0,paidCommission=0,saleCommission=0,saleUnpaidCommission=0,dailyCommission=0,dailyUnpaidCommission=0;
     for(const quote of eligible){
-      const order=orderById.get(quote.orderId)!;const pricing=getQuotePricing(quote);const frequency=commissionFrequency(order.type);
+      const order=orderById.get(quote.orderId)!;const pricing=getQuotePricing(quote);const frequency=commissionFrequency(order.type,quote);
       const supplierName=names.get(quote.supplierId)??"Fournisseur supprimé";
       // Creation time is stable: editing an old quote must not turn it into a new sale.
       const recordedAt = quote.createdAt;
@@ -64,6 +64,7 @@ export const get = query({
         const offer=await ctx.db.query("clientOffers").withIndex("by_orderId_updatedAt",q=>q.eq("orderId",order._id)).order("desc").first();
         rows.push({quoteId:quote._id,orderId:order._id,orderRef:order.ref,supplierName,orderType:order.type,frequency,finalPrice:offer?.finalPrice??pricing.finalPrice,commissionAmount:pricing.commissionAmount,commissionPaid:Boolean(quote.commissionPaidAt),commissionPaymentLabel:commissionPaymentLabel(quote.commissionPaymentMethod),hasReceipt:Boolean(quote.commissionReceiptStorageId),submittedAt:quote.submittedAt??quote.createdAt});
         totalCommission+=pricing.commissionAmount;if(quote.commissionPaidAt)paidCommission+=pricing.commissionAmount;
+        if(frequency==="daily" || frequency==="hourly" || frequency==="flat"){dailyCommission+=pricing.commissionAmount;if(!quote.commissionPaidAt)dailyUnpaidCommission+=pricing.commissionAmount;}
         if(frequency==="once" && order.type.toLowerCase().includes("vente")){saleCommission+=pricing.commissionAmount;if(!quote.commissionPaidAt)saleUnpaidCommission+=pricing.commissionAmount;}
       }
       if(frequency!=="monthly" || scope === "legacy" && isNewCommission)continue;
@@ -91,7 +92,7 @@ export const get = query({
     }
     const newestFirst = (a: {recordedAt?: number; orderRef: string}, b: {recordedAt?: number; orderRef: string}) =>
       (b.recordedAt ?? 0) - (a.recordedAt ?? 0) || b.orderRef.localeCompare(a.orderRef, "fr", {numeric: true});
-    return {scope,resetAt:COMMISSION_REPORTING_RESET_AT,month:args.month,totalCommission,paidCommission,unpaidCommission:totalCommission-paidCommission,quoteCount:rows.length,saleCommission,saleUnpaidCommission,asOfDate,monthlyLifetimeCommission,monthlyLifetimePeriodCount,monthlyLifetimeInferredOrderCount,monthly:summary,rows:rows.sort((a,b)=>b.submittedAt-a.submittedAt),monthlyRows:monthlyRows.sort(newestFirst).map(({recordedAt: _recordedAt, ...row}) => row)};
+    return {scope,resetAt:COMMISSION_REPORTING_RESET_AT,month:args.month,totalCommission,paidCommission,unpaidCommission:totalCommission-paidCommission,quoteCount:rows.length,saleCommission,saleUnpaidCommission,dailyCommission,dailyUnpaidCommission,asOfDate,monthlyLifetimeCommission,monthlyLifetimePeriodCount,monthlyLifetimeInferredOrderCount,monthly:summary,rows:rows.sort((a,b)=>b.submittedAt-a.submittedAt),monthlyRows:monthlyRows.sort(newestFirst).map(({recordedAt: _recordedAt, ...row}) => row)};
   },
 });
 
@@ -102,7 +103,7 @@ export const setPeriod = mutation({
     const staff=await requireAdminPermission(ctx,"commissions.manage");
     if(!validBillingDate(args.startDate) || args.endDate!==null && (!validBillingDate(args.endDate)||args.endDate<=args.startDate))throw new Error("Indiquez une période valide : l’arrêt doit être après le début.");
     const quote=await ctx.db.get(args.quoteId);if(!quote)throw new Error("Commission introuvable.");
-    const order=await ctx.db.get(quote.orderId);if(!order || commissionFrequency(order.type)!=="monthly")throw new Error("Cette commande n’a pas de commission mensuelle.");
+    const order=await ctx.db.get(quote.orderId);if(!order || commissionFrequency(order.type,quote)!=="monthly")throw new Error("Cette commande n’a pas de commission mensuelle.");
     const before=recurringSchedule(order,quote);
     await ctx.db.patch(args.quoteId,{commissionRecurringStartDate:args.startDate,commissionRecurringEndDate:args.endDate,updatedAt:Date.now()});
     await logAudit(ctx,{actorStaffId:staff._id,actorName:staff.name,action:"update",entityType:"commission_period",entityId:args.quoteId,entityLabel:order.ref,fromValue:JSON.stringify(before),toValue:JSON.stringify({startDate:args.startDate,endDate:args.endDate})});
@@ -117,7 +118,7 @@ export const markMonthPaid = mutation({
     const staff=await requireAdminPermission(ctx,"commissions.manage");
     if(!validBillingDate(args.periodDate))throw new Error("Échéance invalide.");
     const quote=await ctx.db.get(args.quoteId);if(!quote || quote.status!=="submitted")throw new Error("Commission introuvable.");
-    const order=await ctx.db.get(quote.orderId);if(!order || commissionFrequency(order.type)!=="monthly")throw new Error("Cette commande n’a pas de commission mensuelle.");
+    const order=await ctx.db.get(quote.orderId);if(!order || commissionFrequency(order.type,quote)!=="monthly")throw new Error("Cette commande n’a pas de commission mensuelle.");
     if(order.status!=="terminee" && order.status!=="annulee")throw new Error("La commande doit être confirmée avant le règlement.");
     const schedule=recurringSchedule(order,quote);const month=args.periodDate.slice(0,7);
     if(monthlyPeriod(schedule.startDate,schedule.endDate,month)!==args.periodDate)throw new Error("Cette échéance ne correspond pas à la période de la commande.");
